@@ -1,0 +1,16 @@
+{
+  "name": "dellivery-ndr-rescue",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-25",
+  "workers_dev": true,
+  "preview_urls": false,
+  "ai": { "binding": "AI" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dellivery-ndr-rescue",
+      "database_id": "ed9ea7ca-76b3-4ead-b4be-7a1a23a5aaad"
+    }
+  ],
+  "triggers": { "crons": ["* * * * *"] }
+}
