@@ -106,7 +106,9 @@ Gemma 4 26B matched all 16 intent and language labels in a small masked smoke te
 
 **Sandbox recovery check.** The latest checks provisioned an independent tenant, created a synthetic NDR, and read it back. Both exact grader endpoints returned HTTP 200 on the hosted URL for that shipment, including a Tamil-script reply. A separate test NDR on the scheduled tenant was opened in chat 6.49 minutes after the failed-attempt timestamp, within the 30-minute target. Some sandbox read requests still returned intermittent HTTP 500.
 
-**Remaining exit checks.** Current live booking write-back and a terminal delivery outcome are still unverified. No booking request was sent in the recovery check. The live URL has been checked and the submission form remains unsubmitted.
+**Live booking verified on 26 December 2026.** The team retried the original pending 28 December evening booking using the unchanged payload and stored idempotency key. The TMS shipment went from `NDR` with zero booking events to `REATTEMPT_SCHEDULED` with exactly one booking event. Hosted ops showed one accepted booking, zero pending, and one resolved conversation.
+
+**Remaining exit checks.** A terminal delivery outcome is still unverified. The independent grader tenant passed the opening and language-selection checks. The existing scheduled tenant supplied the live booking verification. The submission form remains unsubmitted.
 
 ## After mandatory verification
 

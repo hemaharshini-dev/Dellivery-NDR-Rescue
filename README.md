@@ -31,7 +31,7 @@ The [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/)
 
 In live ops, open a conversation and select **Copy private chat link**. The recipient can use that link to post to the sandbox conversation. Share links only with the intended customer or evaluator. The app does not send the links automatically. Rotating the operator credential revokes previously issued customer links.
 
-The confirmed rescue rate covers cases with a TMS-confirmed terminal delivery or return after an accepted action. A scheduled re-attempt alone leaves the outcome unknown. The metric stays unavailable until at least one terminal outcome is observed. The latest sandbox checks created a fresh tenant and test NDR, and the hosted grader opened the live chat and returned a Tamil reply. Live booking confirmation remains open.
+The confirmed rescue rate covers cases with a TMS-confirmed terminal delivery or return after an accepted action. A scheduled re-attempt alone leaves the outcome unknown. The metric stays unavailable until at least one terminal outcome is observed. The latest sandbox checks created a fresh tenant and test NDR, and the hosted grader opened the live chat and returned a Tamil reply. The original pending booking was retried with its stored key and produced exactly one booking event in the sandbox shipment history.
 
 ## Grader endpoints
 
