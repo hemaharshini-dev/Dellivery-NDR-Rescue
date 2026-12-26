@@ -6,6 +6,9 @@ const filters = find("ops-filters");
 const reply = find("live-reply");
 const takeover = find("live-takeover");
 const copyCustomerLink = find("copy-customer-link");
+const brandForm = find("brand-settings");
+const brandOptions = find("brand-options");
+const brandFeedback = find("brand-feedback");
 const statuses = { queued: "Awaiting opening", open: "Open", pending: "Pending TMS write",
   handoff: "Waiting for ops", closed: "Resolved", opted_out: "Opted out" };
 const reasons = { FUTURE_DELIVERY_REQUESTED: "Future delivery", CUSTOMER_NOT_REACHABLE: "Customer unreachable",
@@ -16,6 +19,7 @@ const events = { ndr_received: "Failed delivery recorded", agent_message: "Agent
   operator_message: "Operator replied", reminder: "Reminder sent", shipment_outcome: "Confirmed shipment outcome" };
 const senders = { agent: "Delivery assistant", customer: "Customer", operator: "Operator" };
 const dateTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 let credential = sessionStorage.getItem("dellivery-ops") ?? "";
 let page = 1;
 let selected = "";
@@ -49,6 +53,9 @@ function signOut() {
   login.hidden = false;
   workspace.hidden = true;
   login.reset();
+  brandForm.reset();
+  brandOptions.disabled = true;
+  brandFeedback.textContent = "";
 }
 
 async function api(path, body) {
@@ -73,6 +80,9 @@ async function metrics() {
   find("metric-rescue").textContent = data.confirmedRescueRate === null ? "Unavailable" : `${data.confirmedRescueRate}%`;
   find("metric-rescue-basis").textContent = data.confirmedRescueRate === null
     ? "No terminal delivery outcomes observed" : "Among cases with a confirmed delivery or return";
+  find("metric-cost").textContent = data.costPerRescueInr === null ? "Unavailable" : rupees.format(data.costPerRescueInr);
+  find("metric-cost-basis").textContent = data.trackedCostInr === null ? "Pilot spend not configured"
+    : `${rupees.format(data.trackedCostInr)} tracked spend · ${data.confirmedRescues} confirmed deliveries`;
   find("ops-updated").textContent = `Metrics as of ${timestamp(data.measuredAt)} IST`;
 }
 
@@ -199,6 +209,32 @@ filters.addEventListener("submit", (event) => {
   page = 1;
   currentFilters = new URLSearchParams(new FormData(filters));
   loadQueue().catch(showError);
+});
+brandForm.elements.brand.addEventListener("input", () => {
+  brandOptions.disabled = true;
+  brandFeedback.textContent = "";
+});
+brandForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const brand = brandForm.elements.brand.value.trim();
+  const editing = event.submitter?.value === "save" && !brandOptions.disabled;
+  const fields = new FormData(brandForm);
+  brandOptions.disabled = true;
+  brandFeedback.textContent = "";
+  try {
+    const result = editing ? await api("brand-policy", { brand, policy: {
+      tone: fields.get("tone"), languages: fields.getAll("language"), actions: fields.getAll("action"),
+    } }) : await api(`brand-policy?${new URLSearchParams({ brand })}`);
+    if (!credential || brandForm.elements.brand.value.trim() !== brand) return;
+    brandForm.elements.tone.value = result.policy.tone;
+    for (const option of brandForm.querySelectorAll("input[name=language]")) option.checked = result.policy.languages.includes(option.value);
+    for (const option of brandForm.querySelectorAll("input[name=action]")) option.checked = result.policy.actions.includes(option.value);
+    brandOptions.disabled = false;
+    brandFeedback.textContent = editing ? "Settings saved." : "Settings loaded.";
+  } catch (error) {
+    if (editing && credential && brandForm.elements.brand.value.trim() === brand) brandOptions.disabled = false;
+    brandFeedback.textContent = error.message;
+  }
 });
 find("ops-prev").addEventListener("click", () => {
   if (page > 1) page--;

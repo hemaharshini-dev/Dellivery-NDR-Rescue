@@ -44,7 +44,32 @@
         <div class="ops-metric"><span>Median time to resolve</span><strong id="metric-median">—</strong><small>From failed attempt to final disposition</small></div>
         <div class="ops-metric"><span>Re-attempts booked</span><strong id="metric-booked">—</strong><small>TMS-accepted bookings</small></div>
         <div class="ops-metric"><span>Confirmed rescue rate</span><strong id="metric-rescue">—</strong><small id="metric-rescue-basis">Awaiting shipment outcomes</small></div>
+        <div class="ops-metric"><span>Cost per confirmed rescue</span><strong id="metric-cost">—</strong><small id="metric-cost-basis">Tracked pilot spend</small></div>
       </section>
+      <details class="panel brand-settings">
+        <summary>Brand settings</summary>
+        <form class="ops-filters" id="brand-settings">
+          <label>Brand <input name="brand" maxlength="100" autocomplete="off" required></label>
+          <button type="submit" value="load">Load settings</button>
+          <fieldset id="brand-options" disabled>
+            <label>Tone <select name="tone"><option value="neutral">Neutral</option><option value="warm">Warm</option><option value="formal">Formal</option></select></label>
+            <div class="brand-choices" role="group" aria-label="Supported languages">
+              <label><input type="checkbox" name="language" value="en"> English</label>
+              <label><input type="checkbox" name="language" value="hi"> Hindi</label>
+              <label><input type="checkbox" name="language" value="hinglish"> Hinglish</label>
+              <label><input type="checkbox" name="language" value="ta"> Tamil</label>
+            </div>
+            <div class="brand-choices" role="group" aria-label="Allowed delivery actions">
+              <label><input type="checkbox" name="action" value="reattempt"> Reschedule</label>
+              <label><input type="checkbox" name="action" value="address"> Address correction</label>
+              <label><input type="checkbox" name="action" value="payment-mode"> Prepaid</label>
+              <label><input type="checkbox" name="action" value="rto"> Return</label>
+            </div>
+            <button class="primary" type="submit" value="save">Save settings</button>
+          </fieldset>
+          <small id="brand-feedback" role="status"></small>
+        </form>
+      </details>
       <div class="ops-grid">
         <section class="panel" aria-labelledby="queue-title">
           <div class="panel-header"><h2 id="queue-title">Live NDR queue</h2></div>

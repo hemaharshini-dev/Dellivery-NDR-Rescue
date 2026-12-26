@@ -6,7 +6,7 @@
   "preview_urls": false,
   "assets": { "directory": "./public" },
   "ai": { "binding": "AI" },
-  "vars": { "ENABLE_EVAL": "true" },
+  "vars": { "ENABLE_EVAL": "true", "PILOT_COST_INR": "0" },
   "d1_databases": [
     {
       "binding": "DB",

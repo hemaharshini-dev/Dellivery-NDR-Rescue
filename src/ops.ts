@@ -1,4 +1,5 @@
 import type { D1Database } from "./db.ts";
+import { brandPolicy, parseBrandPolicy } from "./brand-policy.ts";
 import { customerChatLink } from "./customer-chat.ts";
 import { tenantForKey } from "./intake.ts";
 import { operatorTurn, opsJson as json } from "./operator.ts";
@@ -31,13 +32,16 @@ async function readQueue(db: D1Database, tenant: string, url: URL): Promise<Resp
   return json({ shipments: results.slice(0, PAGE_SIZE), page, hasNext: results.length > PAGE_SIZE && page < 999 });
 }
 
-export async function readOpsMetrics(db: D1Database, tenant: string) {
+export async function readOpsMetrics(db: D1Database, tenant: string, trackedCostInr: number | null = null) {
   const result = await db.prepare(`WITH conversations_and_times AS (
     SELECT c.status, c.resolved_at,
       ROUND((julianday(c.started_at) - julianday(n.attempted_at)) * 86400000) AS outreach_ms,
       ROUND((julianday(c.resolved_at) - julianday(n.attempted_at)) * 86400000) AS resolution_ms
     FROM conversations c JOIN ndrs n ON n.tenant = c.tenant AND n.ndr_id = c.ndr_id
     WHERE c.tenant = ?
+  ), outcome_totals AS (
+    SELECT COUNT(CASE WHEN outcome = 'delivered' THEN 1 END) AS delivered, COUNT(outcome) AS total
+    FROM shipment_outcomes WHERE tenant = ?
   ), resolution_ranks AS (
     SELECT resolution_ms, ROW_NUMBER() OVER (ORDER BY resolution_ms) AS seq, COUNT(*) OVER () AS total
     FROM conversations_and_times WHERE resolution_ms >= 0
@@ -49,27 +53,50 @@ export async function readOpsMetrics(db: D1Database, tenant: string) {
     (SELECT ROUND(AVG(resolution_ms) / 60000, 1) FROM resolution_ranks
      WHERE seq IN ((total + 1) / 2, (total + 2) / 2)) AS medianResolutionMinutes,
     (SELECT COUNT(*) FROM actions WHERE tenant = ? AND action = 'reattempt' AND status = 'accepted') AS reattemptsBooked,
-    (SELECT ROUND(100.0 * COUNT(CASE WHEN outcome = 'delivered' THEN 1 END) / NULLIF(COUNT(outcome), 0), 1)
-      FROM shipment_outcomes WHERE tenant = ?) AS confirmedRescueRate
+    (SELECT ROUND(100.0 * delivered / NULLIF(total, 0), 1) FROM outcome_totals) AS confirmedRescueRate,
+    (SELECT delivered FROM outcome_totals) AS confirmedRescues
   FROM conversations_and_times`).bind(tenant, tenant, tenant)
     .first<{ contacted: number; resolved: number; pending: number; outreachMeasured: number;
       outreachWithin30m: number; medianResolutionMinutes: number | null; reattemptsBooked: number;
-      confirmedRescueRate: number | null }>();
+      confirmedRescueRate: number | null; confirmedRescues: number }>();
   if (!result) throw new Error("Operations metrics are unavailable");
-  return { ...result, measuredAt: new Date().toISOString() };
+  const costPerRescueInr = trackedCostInr !== null && result.confirmedRescues
+    ? Math.round(trackedCostInr / result.confirmedRescues * 100) / 100 : null;
+  return { ...result, trackedCostInr, costPerRescueInr, measuredAt: new Date().toISOString() };
 }
 
 // Reuse a recent calculation for operators sharing the same Worker isolate.
-let cachedMetrics: { db: D1Database; tenant: string; expires: number; value: ReturnType<typeof readOpsMetrics> } | undefined;
+let cachedMetrics: { db: D1Database; tenant: string; trackedCostInr: number | null; expires: number; value: ReturnType<typeof readOpsMetrics> } | undefined;
 
-async function getMetrics(db: D1Database, tenant: string): Promise<Response> {
+async function getMetrics(db: D1Database, tenant: string, configuredCost?: string): Promise<Response> {
   const now = Date.now();
-  if (!cachedMetrics || cachedMetrics.db !== db || cachedMetrics.tenant !== tenant || cachedMetrics.expires <= now) {
-    const value = readOpsMetrics(db, tenant);
-    cachedMetrics = { db, tenant, expires: now + 45_000, value };
+  const cost = configuredCost?.trim() ? Number(configuredCost) : NaN;
+  const trackedCostInr = Number.isFinite(cost) && cost >= 0 ? cost : null;
+  if (!cachedMetrics || cachedMetrics.db !== db || cachedMetrics.tenant !== tenant
+      || cachedMetrics.trackedCostInr !== trackedCostInr || cachedMetrics.expires <= now) {
+    const value = readOpsMetrics(db, tenant, trackedCostInr);
+    cachedMetrics = { db, tenant, trackedCostInr, expires: now + 45_000, value };
     value.catch(() => { if (cachedMetrics?.value === value) cachedMetrics = undefined; });
   }
   return json(await cachedMetrics.value);
+}
+
+async function brandSettings(request: Request, db: D1Database, tenant: string, url: URL) {
+  if (request.method !== "GET" && request.method !== "POST") return json({ error: "Route unavailable." }, 404);
+  const body = request.method === "POST" ? await request.json().catch(() => null) as { brand?: unknown; policy?: unknown } | null : null;
+  const name = request.method === "GET" ? url.searchParams.get("brand") : body?.brand;
+  const brand = typeof name === "string" ? name.trim().replace(/[A-Z]/gu, (letter) => letter.toLowerCase()) : "";
+  if (!brand || brand.length > 100) return json({ error: "Enter a brand name of up to 100 characters." }, 400);
+  if (request.method === "GET") {
+    const row = await db.prepare("SELECT settings FROM brand_policies WHERE tenant = ? AND brand = ?")
+      .bind(tenant, brand).first<{ settings: string }>();
+    return json({ brand, policy: brandPolicy(row?.settings ?? null) });
+  }
+  const policy = parseBrandPolicy(body?.policy);
+  if (!policy) return json({ error: "Choose a tone, at least one language, and the allowed actions." }, 400);
+  await db.prepare(`INSERT INTO brand_policies (tenant, brand, settings) VALUES (?, ?, ?)
+    ON CONFLICT (tenant, brand) DO UPDATE SET settings = excluded.settings`).bind(tenant, brand, JSON.stringify(policy)).run();
+  return json({ brand, policy });
 }
 
 async function details(db: D1Database, tenant: string, id: string): Promise<Response> {
@@ -86,14 +113,15 @@ async function details(db: D1Database, tenant: string, id: string): Promise<Resp
   return json({ shipment, messages: messages.reverse(), timeline, actions });
 }
 
-export async function handleOps(request: Request, db: D1Database, tmsApiKey: string, opsToken?: string): Promise<Response> {
+export async function handleOps(request: Request, db: D1Database, tmsApiKey: string, opsToken?: string, configuredCost?: string): Promise<Response> {
   if (!opsToken) return json({ error: "Live operator access is not configured." }, 503);
   const supplied = request.headers.get("Authorization");
   if (supplied !== `Bearer ${opsToken}`) return json({ error: "Operator access required." }, 401);
   const tenant = await tenantForKey(tmsApiKey);
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/api/ops/queue") return readQueue(db, tenant, url);
-  if (request.method === "GET" && url.pathname === "/api/ops/metrics") return getMetrics(db, tenant);
+  if (request.method === "GET" && url.pathname === "/api/ops/metrics") return getMetrics(db, tenant, configuredCost);
+  if (url.pathname === "/api/ops/brand-policy") return brandSettings(request, db, tenant, url);
   const match = /^\/api\/ops\/conversations\/([a-f0-9-]{36})(?:\/(takeover|operator-message|customer-link))?$/u.exec(url.pathname);
   if (match) {
     const [, id, action] = match;

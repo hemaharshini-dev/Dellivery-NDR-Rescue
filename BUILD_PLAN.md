@@ -112,9 +112,10 @@ Gemma 4 26B matched all 16 intent and language labels in a small masked smoke te
 
 **Public demo sandbox mode.** The hosted demo defaults to a dedicated organizer sandbox tenant and creates a new test NDR for each chat in that mode. The simulator is selectable for outage rehearsal. A hosted Tamil re-attempt had zero bookings before confirmation and exactly one afterward. A repeated confirmation kept the count at one, and the scheduled ops tenant’s booking count stayed unchanged. The full local suite passed 29 tests.
 
-**Remaining checks.** A terminal delivery outcome is still unverified, so the live rescue percentage remains unavailable. The submission form remains unsubmitted.
+**Remaining checks.** A terminal delivery outcome is still unverified, so the live rescue percentage and cost per confirmed rescue remain unavailable. The submission form remains unsubmitted.
 
 ## After mandatory verification
 
-- **Good to have (G1, G2).** The full 300-case scoring harness, cost per confirmed rescue, and configurable brand policies can follow the mandatory phases. Use representative fixtures as mandatory verification even if the full scoring harness is deferred.
+- **G1.** `npm run eval` replays all 300 organizer cases with an offline TMS, a fixed IST date, and cloud AI disabled. All 300 matched the expected fixture outcomes. The ops console calculates INR cost per TMS-confirmed delivery from the configured cohort spend, with an unavailable state until a delivery is confirmed.
+- **G2.** The protected ops console supports tenant-scoped brand settings for tone, allowed actions, and languages. Defaults preserve existing behavior and brand policies cannot override STOP.
 - **Bonus.** Pincode serviceability and Hindi and Tamil script passed hosted simulation checks. Outbound voice remains blocked on a telephony service that meets the no-card and Jan 31 uptime requirements. The free Twilio trial expires after 30 days and restricts calls to verified numbers. [Twilio trial terms](https://www.twilio.com/docs/usage/trials).

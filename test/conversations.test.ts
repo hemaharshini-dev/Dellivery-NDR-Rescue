@@ -81,7 +81,7 @@ test("rejects Sunday, dates beyond the window, and unserviceable PINs before wri
   assert.ok(address);
   const invalid = await customerMessage(db, client, undefined, tenant, address.id, "Correct address: House 14, Hill Road, near Post Office, PIN 000000", now);
   assert.equal(invalid?.[0].text, messagesFor("en").badPin);
-  const corrected = await customerMessage(db, client, undefined, tenant, address.id, "411001", now);
+  const corrected = await customerMessage(db, client, undefined, tenant, address.id, "Sorry, 411001 hai", now);
   assert.ok(corrected?.[0].text.startsWith(messagesFor("en").confirm));
   assert.deepEqual(checkedPins, ["000000", "411001"]);
   assert.equal(writes.length, 0);

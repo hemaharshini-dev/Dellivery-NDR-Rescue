@@ -1,4 +1,6 @@
 import { confirmAction } from "./actions.ts";
+import { applyBrandTone, brandLanguage, brandOpening, brandPolicy, defaultBrandPolicy } from "./brand-policy.ts";
+import type { BrandPolicy } from "./brand-policy.ts";
 import {
   accepts, addressFields, bookingWindow, declines, detectLanguage, intentSignals, isLanguageSelection, isStop, scheduleFields,
 } from "./customer-input.ts";
@@ -6,7 +8,7 @@ import type { AddressDraft } from "./customer-input.ts";
 import type { D1Database } from "./db.ts";
 import { interpretIntent } from "./inference.ts";
 import type { ModelBinding } from "./inference.ts";
-import { messagesFor, opening, preferredLanguage } from "./locale.ts";
+import { messagesFor, preferredLanguage } from "./locale.ts";
 import type { Language, Slot } from "./locale.ts";
 import type { ShipmentAction, TmsClient } from "./tms.ts";
 
@@ -21,6 +23,7 @@ interface Intake {
   ndr_id: string;
   reason_code: string;
   preferred_language: string | null;
+  policy: string | null;
 }
 
 interface ActiveConversation extends Intake {
@@ -39,17 +42,22 @@ interface ActiveConversation extends Intake {
 interface Reply { text: string }
 
 const selectConversation = `
-  SELECT c.*, n.awb, n.customer_key, n.city, n.reason_code, n.preferred_language, n.owner,
+  SELECT c.*, n.awb, n.customer_key, n.city, n.reason_code, n.preferred_language, n.owner, p.settings AS policy,
     EXISTS(SELECT 1 FROM customer_opt_outs o WHERE o.tenant = c.tenant AND o.customer_key = n.customer_key) AS opted_out
-  FROM conversations c JOIN ndrs n ON n.tenant = c.tenant AND n.ndr_id = c.ndr_id`;
+  FROM conversations c JOIN ndrs n ON n.tenant = c.tenant AND n.ndr_id = c.ndr_id
+  LEFT JOIN brand_policies p ON p.tenant = n.tenant AND p.brand = lower(trim(n.brand))`;
 
 async function postOpenings(db: D1Database, tenant: string, rows: Intake[], now: number) {
   if (!rows.length) return;
   const started = new Date(now).toISOString();
-  const values = JSON.stringify(rows.map((row) => ({
-    id: crypto.randomUUID(), ndr: row.ndr_id, language: preferredLanguage(row.preferred_language) ?? "en",
-    text: opening(row.reason_code, row.preferred_language),
-  })));
+  const values = JSON.stringify(rows.map((row) => {
+    const policy = brandPolicy(row.policy);
+    const detected = preferredLanguage(row.preferred_language);
+    const language = brandLanguage(policy, detected);
+    const preferred = !detected && policy.languages.length === defaultBrandPolicy.languages.length ? null : language;
+    const text = brandOpening(row.reason_code, preferred, language, policy);
+    return { id: crypto.randomUUID(), ndr: row.ndr_id, language, text: applyBrandTone(text, language, policy.tone) };
+  }));
   await db.batch([
     db.prepare(`INSERT OR IGNORE INTO conversations (id, tenant, ndr_id, language, due_at, started_at)
       SELECT json_extract(j.value, '$.id'), n.tenant, n.ndr_id, json_extract(j.value, '$.language'), ?, ?
@@ -70,7 +78,9 @@ async function postOpenings(db: D1Database, tenant: string, rows: Intake[], now:
 }
 
 export async function openConversation(db: D1Database, tenant: string, ndrId: string, now = Date.now()) {
-  const row = await db.prepare("SELECT ndr_id, reason_code, preferred_language FROM ndrs WHERE tenant = ? AND ndr_id = ?")
+  const row = await db.prepare(`SELECT n.ndr_id, n.reason_code, n.preferred_language, p.settings AS policy FROM ndrs n
+    LEFT JOIN brand_policies p ON p.tenant = n.tenant AND p.brand = lower(trim(n.brand))
+    WHERE n.tenant = ? AND n.ndr_id = ?`)
     .bind(tenant, ndrId).first<Intake>();
   if (!row) return null;
   await postOpenings(db, tenant, [row], now);
@@ -83,7 +93,8 @@ export async function openConversation(db: D1Database, tenant: string, ndrId: st
 }
 
 export async function openQueuedConversations(db: D1Database, tenant: string, now = Date.now()): Promise<void> {
-  const { results } = await db.prepare(`SELECT n.ndr_id, n.reason_code, n.preferred_language FROM ndrs n
+  const { results } = await db.prepare(`SELECT n.ndr_id, n.reason_code, n.preferred_language, p.settings AS policy FROM ndrs n
+    LEFT JOIN brand_policies p ON p.tenant = n.tenant AND p.brand = lower(trim(n.brand))
     WHERE n.tenant = ? AND n.owner = 'agent' AND n.customer_key IS NOT NULL AND n.opening_pending = 1
     ORDER BY n.attempted_at DESC LIMIT 250`).bind(tenant).all<Intake>();
   await postOpenings(db, tenant, results, now);
@@ -141,34 +152,40 @@ async function proposeAddress(client: TmsClient, row: ActiveConversation, input:
 }
 
 async function replyTo(
-  db: D1Database, client: TmsClient, ai: ModelBinding | undefined, row: ActiveConversation, input: string, now: number,
+  db: D1Database, client: TmsClient, ai: ModelBinding | undefined, row: ActiveConversation, policy: BrandPolicy, input: string, now: number,
 ): Promise<TurnResult> {
   const draft: Draft | undefined = row.draft ? JSON.parse(row.draft) : undefined;
   const text = messagesFor(row.language);
+  const unavailable = { text: text.handoff, status: "handoff" } as const;
+  const restricted = policy.actions.length < defaultBrandPolicy.actions.length;
+  if (draft?.confirmation && accepts(input) && !policy.actions.includes(draft.kind)) return unavailable;
   if (row.status === "pending") {
     return draft && accepts(input) ? writeConfirmed(db, client, row, draft, now) : { text: text.pending, draft, status: "pending" };
   }
-  if (isLanguageSelection(input)) return { text: opening(row.reason_code, row.language), draft };
+  if (isLanguageSelection(input)) return { text: brandOpening(row.reason_code, row.language, row.language, policy), draft };
   const fields = scheduleFields(input, now);
   const hints = intentSignals(input, fields);
   if (hints.includes("close")) return { text: text.close, status: "closed" };
-  if (hints.includes("policy")) return { text: text.policy, draft };
+  if (hints.includes("policy")) return restricted ? unavailable : { text: text.policy, draft };
   if (draft?.confirmation && accepts(input)) return writeConfirmed(db, client, row, draft, now);
   if (draft && declines(input)) return { text: text.change };
   if (draft?.kind === "address" || (row.reason_code === "ADDRESS_ISSUE" && (hints.length === 0 || hints.includes("address")))) {
+    if (!policy.actions.includes("address")) return unavailable;
     return proposeAddress(client, row, input, draft?.kind === "address" ? draft.fields : undefined);
   }
   const scheduling = draft?.kind === "reattempt" || hints.includes("reattempt")
     || (row.reason_code !== "ADDRESS_ISSUE" && hints.length === 0);
   const intent = fields.unsupportedTime && scheduling && !hints.includes("address")
     ? "reattempt" : await interpretIntent(ai, hints, row.language, row.reason_code);
-  if (intent === "address") return proposeAddress(client, row, input);
+  if (intent === "address") return policy.actions.includes("address") ? proposeAddress(client, row, input) : unavailable;
   if (intent === "rto" || intent === "prepaid") {
+    if (!policy.actions.includes(intent === "rto" ? "rto" : "payment-mode")) return unavailable;
     return { text: intent === "rto" ? text.rto : text.prepaid, draft: {
       kind: intent === "rto" ? "rto" : "payment-mode", confirmation: crypto.randomUUID(),
     } };
   }
   if (intent === "reattempt" || (intent === "redirect" && draft?.kind === "reattempt" && hints.length === 0)) {
+    if (!policy.actions.includes("reattempt")) return unavailable;
     const previous = draft?.kind === "reattempt" ? draft : undefined;
     const date = fields.date ?? previous?.date;
     if (fields.unsupportedTime) return { text: text.badSlot, draft: {
@@ -180,7 +197,7 @@ async function replyTo(
     return { text: `${text.confirm} ${date}, ${text.slots[slot]}.`,
       draft: { kind: "reattempt", date, slot, confirmation: crypto.randomUUID() } };
   }
-  return { text: text.redirect, draft };
+  return { text: restricted ? text.change : text.redirect, draft };
 }
 
 async function recordOptOut(db: D1Database, client: TmsClient, row: ActiveConversation, at: string): Promise<TurnResult> {
@@ -217,7 +234,9 @@ export async function customerMessage(
     if (row.opted_out) return [];
     const at = new Date(now).toISOString();
     const messageId = crypto.randomUUID();
-    row.language = detectLanguage(input, row.language);
+    const policy = brandPolicy(row.policy);
+    const detected = detectLanguage(input, row.language);
+    row.language = policy.languages.includes(detected) ? detected : brandLanguage(policy, row.language);
     await db.batch([
       db.prepare("UPDATE conversations SET due_at = NULL, language = ? WHERE id = ? AND lease = ?").bind(row.language, id, lease),
       db.prepare("INSERT INTO messages VALUES (?, ?, 'customer', ?, ?)").bind(messageId, id, input, at),
@@ -226,7 +245,9 @@ export async function customerMessage(
     ]);
     const result = isStop(input) ? await recordOptOut(db, client, row, at)
       : row.owner !== "agent" || row.status === "closed" || row.status === "handoff" ? undefined
-      : await replyTo(db, client, ai, row, input, now);
+      : isLanguageSelection(input) && detected !== row.language
+        ? { text: messagesFor(row.language).handoff, status: "handoff" as const }
+        : await replyTo(db, client, ai, row, policy, input, now);
     if (!result) return [];
     const status = result.status ?? "open";
     const replyId = crypto.randomUUID();
@@ -239,12 +260,13 @@ export async function customerMessage(
     if (status === "handoff") changes.push(db.prepare(`INSERT INTO timeline (tenant, ndr_id, event_key, event_type, at)
       VALUES (?, ?, ?, 'ops_handoff', ?)`).bind(tenant, row.ndr_id, replyId + ":handoff", respondedAt));
     if (hasReply) {
+      const replyText = status === "opted_out" ? result.text! : applyBrandTone(result.text!, row.language, policy.tone);
       changes.push(
         db.prepare(`INSERT INTO messages (id, conversation_id, sender, text, at)
           SELECT ?, ?, 'agent', ?, ? WHERE ? = 'opted_out' OR
           (NOT EXISTS (SELECT 1 FROM customer_opt_outs WHERE tenant = ? AND customer_key = ?)
           AND EXISTS (SELECT 1 FROM ndrs WHERE tenant = ? AND ndr_id = ? AND owner = 'agent'))`)
-          .bind(replyId, id, result.text!, respondedAt, status, tenant, row.customer_key, tenant, row.ndr_id),
+          .bind(replyId, id, replyText, respondedAt, status, tenant, row.customer_key, tenant, row.ndr_id),
         db.prepare(`INSERT INTO timeline (tenant, ndr_id, event_key, event_type, at)
           SELECT ?, ?, ?, 'agent_message', ? FROM messages WHERE id = ?`).bind(tenant, row.ndr_id, replyId, respondedAt, replyId),
       );
@@ -258,18 +280,24 @@ export async function customerMessage(
 }
 
 export async function sendDueReminders(db: D1Database, tenant: string, now = Date.now()): Promise<void> {
-  const { results } = await db.prepare(`SELECT c.id, c.ndr_id, c.language, c.reminder_sent
+  const { results } = await db.prepare(`SELECT c.id, c.ndr_id, c.language, c.reminder_sent, p.settings AS policy
     FROM conversations c JOIN ndrs n ON n.tenant = c.tenant AND n.ndr_id = c.ndr_id
+    LEFT JOIN brand_policies p ON p.tenant = n.tenant AND p.brand = lower(trim(n.brand))
     WHERE c.tenant = ? AND c.due_at <= ? AND c.status = 'open' AND c.lease_until <= ? AND n.owner = 'agent'
     AND NOT EXISTS (SELECT 1 FROM customer_opt_outs o WHERE o.tenant = c.tenant AND o.customer_key = n.customer_key)
     ORDER BY c.due_at LIMIT 250`).bind(tenant, now, now)
-    .all<{ id: string; ndr_id: string; language: Language; reminder_sent: number }>();
+    .all<{ id: string; ndr_id: string; language: Language; reminder_sent: number; policy: string | null }>();
   if (!results.length) return;
   const at = new Date(now).toISOString();
-  const candidates = JSON.stringify(results.map((row) => ({
-    id: row.id, ndr: row.ndr_id, step: row.reminder_sent, key: row.id + (row.reminder_sent ? ":handoff" : ":reminder"),
-    text: row.reminder_sent ? messagesFor(row.language).handoff : messagesFor(row.language).reminder,
-  })));
+  const candidates = JSON.stringify(results.map((row) => {
+    const policy = brandPolicy(row.policy);
+    const language = brandLanguage(policy, row.language);
+    const copy = messagesFor(language);
+    return {
+      id: row.id, ndr: row.ndr_id, step: row.reminder_sent, key: row.id + (row.reminder_sent ? ":handoff" : ":reminder"),
+      text: applyBrandTone(row.reminder_sent ? copy.handoff : copy.reminder, language, policy.tone),
+    };
+  }));
   await db.batch([
     db.prepare(`INSERT OR IGNORE INTO messages (id, conversation_id, sender, text, at)
       SELECT json_extract(j.value, '$.key'), c.id, 'agent', json_extract(j.value, '$.text'), ?

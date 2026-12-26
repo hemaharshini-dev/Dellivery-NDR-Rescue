@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openConversation } from "../src/conversations.ts";
+import { customerMessage, openConversation } from "../src/conversations.ts";
 import { handleCustomerChat } from "../src/customer-chat.ts";
+import { TmsClient } from "../src/tms.ts";
 import { storeNdr, tenantForKey } from "../src/intake.ts";
 import { handleOps, readOpsMetrics } from "../src/ops.ts";
 import { checkShipmentOutcome } from "../src/outcomes.ts";
@@ -78,7 +79,8 @@ test("live metrics use posted openings and actual dispositions, excluding isolat
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.ok(measuredAt);
   assert.deepEqual(facts, { contacted: 3, resolved: 2, pending: 1, outreachMeasured: 3, outreachWithin30m: 2,
-    medianResolutionMinutes: 60, reattemptsBooked: 1, confirmedRescueRate: null });
+    medianResolutionMinutes: 60, reattemptsBooked: 1, confirmedRescueRate: null,
+    confirmedRescues: 0, trackedCostInr: null, costPerRescueInr: null });
   sqlite.close();
 });
 
@@ -151,6 +153,32 @@ test("rescue rate stays unknown for an accepted booking until a terminal outcome
   const metrics = await (await request("metrics")).json();
   assert.equal(metrics.reattemptsBooked, 3);
   assert.equal(metrics.confirmedRescueRate, 50);
+  assert.equal(metrics.confirmedRescues, 1);
+  assert.equal((await readOpsMetrics(db, tenant, 150)).costPerRescueInr, 150);
+  assert.equal((await readOpsMetrics(db, tenant, 0)).costPerRescueInr, 0);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM timeline WHERE event_type = 'shipment_outcome'").get()?.count, 2);
+  sqlite.close();
+});
+
+test("protected brand settings control the opening, allowed actions, and explicit language changes", async () => {
+  const { db, sqlite, tenant, add, request } = await setup();
+  const policy = { tone: "warm", languages: ["en"], actions: ["reattempt"] };
+  const route = "brand-policy";
+  assert.equal((await request(route, { brand: "Test BRAND", policy }, false)).status, 401);
+  assert.equal((await request(route, { brand: "Test BRAND", policy: { ...policy, languages: [] } })).status, 400);
+  assert.equal((await request(route, { brand: "Test BRAND", policy })).status, 200);
+  assert.deepEqual((await (await request(`${route}?brand=Test%20Brand`)).json()).policy, policy);
+  const id = (await add("restricted", "CUSTOMER_REFUSED"))!;
+  const greeting = (await (await request(`conversations/${id}`)).json()).messages[0].text;
+  assert.match(greeting, /^Thanks for your patience/);
+  assert.doesNotMatch(greeting, /return it/);
+  const client = new TmsClient({ apiKey: "offline", reserveRequest: async () => {},
+    fetch: async () => assert.fail("Brand restriction should prevent any request to TMS") });
+  const blocked = await customerMessage(db, client, undefined, tenant, id, "Return the parcel", start + 11 * 60_000);
+  assert.match(blocked?.[0]?.text ?? "", /passed this conversation/);
+  const another = (await add("language-policy"))!;
+  const reply = await customerMessage(db, client, undefined, tenant, another, "தமிழ்", start + 12 * 60_000);
+  assert.match(reply?.[0]?.text ?? "", /passed this conversation/);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM actions").get()?.count, 0);
   sqlite.close();
 });

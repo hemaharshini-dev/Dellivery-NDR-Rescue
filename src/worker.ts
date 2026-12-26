@@ -17,6 +17,7 @@ interface Env {
   DEMO_TMS_API_KEY?: string;
   PHASE3_TEST_TOKEN?: string;
   OPS_TOKEN?: string;
+  PILOT_COST_INR?: string;
   ENABLE_EVAL?: string;
   EVAL_SESSION_KEY?: string;
 }
@@ -31,7 +32,7 @@ export default {
       return handleDemo(request, env.DB, env.DEMO_TMS_API_KEY === env.TMS_API_KEY ? undefined : env.DEMO_TMS_API_KEY);
     }
     if (path.startsWith("/api/customer/")) return handleCustomerChat(request, env.DB, env.TMS_API_KEY, env.OPS_TOKEN, env.AI);
-    if (path.startsWith("/api/ops/")) return handleOps(request, env.DB, env.TMS_API_KEY, env.OPS_TOKEN);
+    if (path.startsWith("/api/ops/")) return handleOps(request, env.DB, env.TMS_API_KEY, env.OPS_TOKEN, env.PILOT_COST_INR);
     if (path.startsWith("/api/eval/")) return handleEvaluator(request, env);
     if (request.method === "POST" && path.startsWith("/api/phase3/")
       && env.PHASE3_TEST_TOKEN && request.headers.get("Authorization") === `Bearer ${env.PHASE3_TEST_TOKEN}`) {

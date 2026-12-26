@@ -18,6 +18,7 @@ Use Node.js 22 and npm. Select **Simulated TMS** in the browser to run the demo 
 ```sh
 npm ci
 npm test
+npm run eval
 npx wrangler d1 migrations apply dellivery-ndr-rescue --local
 npx wrangler dev --var ENABLE_EVAL:false
 ```
@@ -38,6 +39,14 @@ The [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/)
 In live ops, open a conversation and select **Copy private chat link**. The recipient can use that link to post to the sandbox conversation. Share links only with the intended customer or evaluator. The app does not send the links automatically. Rotating the operator credential revokes previously issued customer links.
 
 The confirmed rescue rate covers cases with a TMS-confirmed terminal delivery or return after an accepted action. The metric stays unavailable until at least one terminal outcome is observed.
+
+**Cost per confirmed rescue** divides the cohort’s tracked operating spend in INR by its TMS-confirmed deliveries. Set the cohort spend with `PILOT_COST_INR` in `wrangler.jsonc`. The deployed value is ₹0 for direct spending on the free infrastructure. It excludes labor, freight, and other pilot expenses. The metric stays unavailable until there is a confirmed delivery and a configured spend.
+
+In live ops, expand **Brand settings**, enter the shipment’s brand, and load its settings. Operators can set the chat tone, supported languages, and allowed delivery actions. The first enabled language in the list is the fallback. Requests for a disabled action go to ops, and STOP applies to every brand. Brands without settings use the existing neutral behavior. Settings are scoped to the scheduled sandbox tenant.
+
+## Offline evaluation
+
+`npm run eval` replays all 300 organizer conversations against the agent with an in-memory database and a simulated TMS. It uses a fixed IST date for relative-date cases, models pincode serviceability from the fixture rules, and keeps cloud AI disabled. It reports outcome accuracy by language and action, with case IDs for mismatches. The current result is **300/300** on these supplied fixtures.
 
 ## Grader endpoints
 

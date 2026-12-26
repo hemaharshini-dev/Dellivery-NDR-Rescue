@@ -29,7 +29,7 @@ export function isLanguageSelection(text: string): boolean {
 }
 
 export function isStop(text: string): boolean {
-  return /^(?:stop|unsubscribe)[\s.!]*$/iu.test(text.trim());
+  return /^(?:stop|unsubscribe|(?:stop[\s,]+)?(?:messages?\s+)?bhejna\s+band\s+karo)[\s.!]*$/iu.test(text.trim());
 }
 
 export function accepts(text: string): boolean {
@@ -92,7 +92,7 @@ export function intentSignals(text: string, schedule: ReturnType<typeof schedule
 export function addressFields(text: string, fallbackCity: string | null, existing: AddressDraft = {}): AddressDraft {
   const input = normalizeDigits(text.trim());
   const pin = input.match(/(?:^|[^0-9])([0-9]{5,6})(?![0-9])/u)?.[1];
-  const onlyPin = /^(?:(?:pincode|pin|पिनकोड|பின்கோடு)\s*[: -]?)?\d{5,6}[.!।]?$/iu.test(input);
+  const onlyPin = /^(?:(?:sorry|माफ़ कीजिए|माफ कीजिए|மன்னிக்கவும்)[,\s]+)?(?:(?:pincode|pin|पिनकोड|பின்கோடு)\s*[: -]?|it is\s+)?\d{5,6}(?:\s+(?:hai|है))?[.!।]?$/iu.test(input);
   if (onlyPin) return { ...existing, pincode: pin };
   const clauses = input.split(/[,;\n]/u).map((part) => part.trim()).filter(Boolean);
   const line: string[] = [];
