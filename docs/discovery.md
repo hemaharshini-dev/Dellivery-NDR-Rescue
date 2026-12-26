@@ -15,7 +15,7 @@ About 18% of cash-on-delivery shipments fail on the first attempt and trigger a 
 
 Poll open NDRs and start a reason-specific conversation in a WhatsApp-style web chat. Support English, Hindi, Hinglish, and Tamil. Collect and repeat the proposed action, then write it to the TMS once the customer confirms. Validate address serviceability and re-attempt slots before writing. The TMS sends prepaid links. For silence, remind once after 30 minutes and hand off after another 30 minutes. Honor `STOP` across shipments for the same customer, end abusive exchanges politely, and avoid promises of refunds, discounts, or free delivery.
 
-Give operators a filterable queue, conversation history, shipment timeline, and manual takeover. The app books the re-attempt and records the TMS result. The courier performs it. The pilot demo uses private browser chat links. Production delivery of those links, live WhatsApp or phone outreach, payment processing, and outbound voice are outside this scope.
+Give operators a filterable queue, conversation history, shipment timeline, and manual takeover. The app books the re-attempt and records the TMS result. The courier performs it. Operators can share a private sandbox chat link. Automatic link distribution, live WhatsApp, payment processing, and live outbound voice are outside the deployed scope.
 
 ## Success measures
 
@@ -25,7 +25,7 @@ Give operators a filterable queue, conversation history, shipment timeline, and 
 | RTO rate | Share of eligible shipments for pilot brands that end in RTO, using the same cohort definition as the 31% baseline. Target **below 24% in four weeks**. |
 | Re-attempt success | Share of completed re-attempts that result in confirmed delivery. Target **above 70% in four weeks**. Report accepted re-attempt bookings separately. |
 | Median resolution time | Elapsed time from failed attempt to a recorded final disposition, including any confirmed TMS write. Target **under two hours**. Pending writes and waits for operator action remain open. |
-| Rescue rate | Shipments confirmed delivered by the TMS divided by eligible NDR shipments that have had time to reach an outcome. Show the metric as unavailable if the sandbox lacks a confirmed delivery signal. |
+| Rescue rate | Confirmed deliveries among unique shipments with an accepted action and a confirmed terminal delivery or return. Report unavailable until the sandbox exposes a terminal outcome. |
 
 ## Main risks and checks
 

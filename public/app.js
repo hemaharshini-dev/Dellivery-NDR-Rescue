@@ -1,7 +1,9 @@
 const find = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 const customerOnly = query.has("chat");
+const liveCustomer = customerOnly && query.get("live") === "1";
 document.body.classList.toggle("customer-only", customerOnly);
+document.body.classList.toggle("live-customer", liveCustomer);
 const start = find("start-form");
 const customerForm = find("customer-form");
 const operatorForm = find("operator-form");
@@ -39,13 +41,13 @@ let messageKey = "";
 
 function showFeedback(text = "") { feedback.textContent = text; }
 
-async function api(path, { body, operatorToken } = {}) {
+async function api(path, { body, token } = {}) {
   const headers = {};
   if (body) headers["Content-Type"] = "application/json";
-  if (operatorToken) headers.Authorization = `Bearer ${operatorToken}`;
+  if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(path, { method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body), cache: "no-store" });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "The hosted demo is temporarily unavailable.");
+  if (!response.ok) throw new Error(data.error || "The chat is temporarily unavailable.");
   return data;
 }
 
@@ -62,7 +64,7 @@ function updateControls() {
   for (const item of operatorForm.elements) item.disabled = !active?.operatorToken || busy || closed || snapshot.owner !== "operator";
   takeover.disabled = !active?.operatorToken || busy || closed || snapshot.owner === "operator";
   operatorForm.elements.message.placeholder = snapshot?.owner === "operator" ? "Reply as the operator" : "Take over to reply";
-  find("quick-actions").hidden = !active || closed || busy || snapshot?.owner === "operator";
+  find("quick-actions").hidden = liveCustomer || !active || closed || busy || snapshot?.owner === "operator";
 }
 
 function renderChat(data) {
@@ -109,10 +111,10 @@ async function refresh() {
   const requestedAt = version;
   polling = true;
   try {
-    const path = `/api/demo/conversations/${id}`;
+    const path = chatPath(id);
     const data = active.operatorToken
-      ? await api(`${path}/ops`, { operatorToken: active.operatorToken })
-      : await api(path);
+      ? await api(`${path}/ops`, { token: active.operatorToken })
+      : await api(path, { token: active.customerToken });
     if (requestedAt !== version) return;
     snapshot = data;
     renderChat(data);
@@ -121,6 +123,10 @@ async function refresh() {
   } finally {
     polling = false;
   }
+}
+
+function chatPath(id) {
+  return `/api/${liveCustomer ? "customer" : "demo"}/conversations/${encodeURIComponent(id)}`;
 }
 
 async function act(action) {
@@ -164,8 +170,8 @@ for (const [form, suffix] of [[customerForm, "messages"], [operatorForm, "operat
     const text = form.elements.message.value.trim();
     if (!active || !text) return;
     act(async () => {
-      await api(`/api/demo/conversations/${active.id}/${suffix}`, {
-        body: { text }, operatorToken: form === operatorForm ? active.operatorToken : undefined,
+      await api(`${chatPath(active.id)}/${suffix}`, {
+        body: { text }, token: form === operatorForm ? active.operatorToken : active.customerToken,
       });
       form.reset();
       await refresh();
@@ -174,7 +180,7 @@ for (const [form, suffix] of [[customerForm, "messages"], [operatorForm, "operat
 }
 
 takeover.addEventListener("click", () => act(async () => {
-  await api(`/api/demo/conversations/${active.id}/takeover`, { body: {}, operatorToken: active.operatorToken });
+  await api(`/api/demo/conversations/${active.id}/takeover`, { body: {}, token: active.operatorToken });
   await refresh();
 }));
 
@@ -194,7 +200,8 @@ find("quick-actions").addEventListener("click", (event) => {
 });
 
 try {
-  const prior = customerOnly ? { id: query.get("chat") } : JSON.parse(sessionStorage.getItem("dellivery-demo") || "null");
+  const prior = customerOnly ? { id: query.get("chat"), customerToken: liveCustomer ? location.hash.slice(1) : undefined }
+    : JSON.parse(sessionStorage.getItem("dellivery-demo") || "null");
   if (prior?.id) { setActive(prior); refresh().catch((error) => showFeedback(error.message)); }
 } catch {}
 setInterval(() => {

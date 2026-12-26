@@ -5,7 +5,8 @@ import type { D1Database, D1Statement } from "../src/db.ts";
 export function createDatabase() {
   const sqlite = new DatabaseSync(":memory:");
   for (const file of ["0001_intake.sql", "0002_action_lease.sql", "0003_conversations.sql", "0004_opening_queue.sql",
-    "0005_hosted_demo.sql", "0006_ops_queue.sql", "0007_evaluator_sessions.sql", "0008_poll_page_signatures.sql"]) {
+    "0005_hosted_demo.sql", "0006_ops_queue.sql", "0007_evaluator_sessions.sql", "0008_poll_page_signatures.sql",
+    "0009_shipment_outcomes.sql"]) {
     sqlite.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8"));
   }
   const db: D1Database = {

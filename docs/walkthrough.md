@@ -6,7 +6,7 @@
 2. Click **Suggest a slot** and **Send**. Read the proposed date and slot back from the chat. Click **Confirm** and **Send**. Show the one simulated booking in the ops timeline.
 3. Start a new demo with **Simulate a TMS outage** enabled. Repeat the same steps. Show the pending status and error event in the timeline. Explain that the agent waits for TMS acceptance before telling a customer the re-attempt is booked.
 4. Start another demo, open **Open customer view**, and click **Take over** in the original tab. Send an operator reply and show it in the customer view. A customer response during takeover remains in the conversation for ops.
-5. Open [live operations](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) using your private operator credential. Filter to **Pending TMS write** and open the recorded live case. Show its customer confirmation, write attempts, and pending status. Explain that the public grader endpoints use the organizer's TMS with the grader's own key.
+5. Open [live operations](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) using your private operator credential. Filter to **Pending TMS write** and open the recorded live case. Show its customer confirmation, write attempts, and pending status. Use **Copy private chat link** to open the live customer view for a read-only demonstration. The public grader endpoints use the organizer TMS with the grader's own key.
 
 ## If the ops lead asks about a wrong reschedule
 

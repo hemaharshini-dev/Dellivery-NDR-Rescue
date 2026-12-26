@@ -1,4 +1,5 @@
 import type { D1Database } from "./db.ts";
+import { customerChatLink } from "./customer-chat.ts";
 import { tenantForKey } from "./intake.ts";
 import { operatorTurn, opsJson as json } from "./operator.ts";
 
@@ -47,12 +48,15 @@ export async function readOpsMetrics(db: D1Database, tenant: string) {
     COUNT(CASE WHEN outreach_ms BETWEEN 0 AND 1800000 THEN 1 END) AS outreachWithin30m,
     (SELECT ROUND(AVG(resolution_ms) / 60000, 1) FROM resolution_ranks
      WHERE seq IN ((total + 1) / 2, (total + 2) / 2)) AS medianResolutionMinutes,
-    (SELECT COUNT(*) FROM actions WHERE tenant = ? AND action = 'reattempt' AND status = 'accepted') AS reattemptsBooked
-  FROM conversations_and_times`).bind(tenant, tenant)
+    (SELECT COUNT(*) FROM actions WHERE tenant = ? AND action = 'reattempt' AND status = 'accepted') AS reattemptsBooked,
+    (SELECT ROUND(100.0 * COUNT(CASE WHEN outcome = 'delivered' THEN 1 END) / NULLIF(COUNT(outcome), 0), 1)
+      FROM shipment_outcomes WHERE tenant = ?) AS confirmedRescueRate
+  FROM conversations_and_times`).bind(tenant, tenant, tenant)
     .first<{ contacted: number; resolved: number; pending: number; outreachMeasured: number;
-      outreachWithin30m: number; medianResolutionMinutes: number | null; reattemptsBooked: number }>();
+      outreachWithin30m: number; medianResolutionMinutes: number | null; reattemptsBooked: number;
+      confirmedRescueRate: number | null }>();
   if (!result) throw new Error("Operations metrics are unavailable");
-  return { ...result, confirmedRescueRate: null, measuredAt: new Date().toISOString() };
+  return { ...result, measuredAt: new Date().toISOString() };
 }
 
 // Reuse a recent calculation for operators sharing the same Worker isolate.
@@ -90,10 +94,14 @@ export async function handleOps(request: Request, db: D1Database, tmsApiKey: str
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/api/ops/queue") return readQueue(db, tenant, url);
   if (request.method === "GET" && url.pathname === "/api/ops/metrics") return getMetrics(db, tenant);
-  const match = /^\/api\/ops\/conversations\/([a-f0-9-]{36})(?:\/(takeover|operator-message))?$/u.exec(url.pathname);
+  const match = /^\/api\/ops\/conversations\/([a-f0-9-]{36})(?:\/(takeover|operator-message|customer-link))?$/u.exec(url.pathname);
   if (match) {
     const [, id, action] = match;
     if (request.method === "GET" && !action) return details(db, tenant, id);
+    if (request.method === "GET" && action === "customer-link") {
+      const row = await db.prepare("SELECT id FROM conversations WHERE id = ? AND tenant = ?").bind(id, tenant).first();
+      return row ? json({ url: await customerChatLink(tenant, id, opsToken) }) : json({ error: "Conversation unavailable." }, 404);
+    }
     if (request.method === "POST" && (action === "takeover" || action === "operator-message")) {
       return operatorTurn(db, tenant, id, action, request);
     }

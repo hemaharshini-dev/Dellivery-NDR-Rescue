@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { openConversation } from "../src/conversations.ts";
+import { handleCustomerChat } from "../src/customer-chat.ts";
 import { storeNdr, tenantForKey } from "../src/intake.ts";
-import { handleOps } from "../src/ops.ts";
+import { handleOps, readOpsMetrics } from "../src/ops.ts";
+import { checkShipmentOutcome } from "../src/outcomes.ts";
 import { createDatabase } from "./database.ts";
 
 const token = "offline-operator-credential";
@@ -29,7 +31,7 @@ async function setup() {
       body: body && JSON.stringify(body),
     }), db, tmsKey, token);
   }
-  return { sqlite, tenant, add, request };
+  return { db, sqlite, tenant, add, request };
 }
 
 test("live queue requires authentication, filters and paginates only the live tenant", async () => {
@@ -96,5 +98,59 @@ test("live takeover and replies update the shipment timeline without creating a 
   sqlite.prepare(`INSERT INTO customer_opt_outs SELECT tenant, customer_key, ? FROM ndrs
     WHERE tenant = ? AND ndr_id = 'operator'`).run(new Date(start).toISOString(), tenant);
   assert.equal((await request(`${path}/operator-message`, { text: "The app must block this." })).status, 409);
+  sqlite.close();
+});
+
+test("only a private link for the selected sandbox conversation opens its customer chat", async () => {
+  const { db, sqlite, add, request } = await setup();
+  const id = await add("private");
+  const other = await add("other-private");
+  const path = `conversations/${id}`;
+  assert.equal((await request(`${path}/customer-link`, undefined, false)).status, 401);
+  const link = new URL((await (await request(`${path}/customer-link`)).json()).url, "https://example.test");
+  assert.equal(link.searchParams.get("chat"), id);
+  const proof = link.hash.slice(1);
+  async function chat(target: string, signature?: string, text?: string) {
+    return handleCustomerChat(new Request(`https://example.test/api/customer/conversations/${target}${text ? "/messages" : ""}`, {
+      method: text ? "POST" : "GET", headers: signature ? { Authorization: `Bearer ${signature}` } : undefined,
+      body: text ? JSON.stringify({ text }) : undefined,
+    }), db, tmsKey, token);
+  }
+  assert.equal((await chat(id!)).status, 404);
+  assert.equal((await chat(other!, proof)).status, 404);
+  assert.equal((await chat(id!, proof)).status, 200);
+  await request(`${path}/takeover`, {});
+  await request(`${path}/operator-message`, { text: "An operator is here." });
+  assert.equal((await chat(id!, proof, "Thanks for helping.")).status, 200);
+  const snapshot = await (await chat(id!, proof)).json();
+  assert.deepEqual(snapshot.messages.slice(-2).map((message: { sender: string }) => message.sender), ["operator", "customer"]);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM actions").get()?.count, 0);
+  sqlite.close();
+});
+
+test("rescue rate stays unknown for an accepted booking until a terminal outcome is confirmed", async () => {
+  const { db, sqlite, tenant, add, request } = await setup();
+  const scenarios = [["unknown", "REATTEMPT_SCHEDULED"], ["delivered", "DELIVERED"], ["returned", "RTO_COMPLETED"]];
+  const statuses = new Map<string, string>();
+  const at = new Date(start).toISOString();
+  for (const [name, status] of scenarios) {
+    const id = await add(name);
+    const awb = `AWB-${name}`;
+    statuses.set(awb, status);
+    const resolved = name === "unknown" ? at : new Date(start + 60_000).toISOString();
+    sqlite.prepare("UPDATE conversations SET status = 'closed', resolved_at = ? WHERE id = ?").run(resolved, id!);
+    sqlite.prepare(`INSERT INTO actions (tenant, ndr_id, confirmation_id, awb, action, payload, idempotency_key, status, created_at)
+      VALUES (?, ?, ?, ?, 'reattempt', '{}', ?, 'accepted', ?)`).run(tenant, name, name, awb, name, at);
+  }
+  const client = { async shipment(awb: string) { return { status: statuses.get(awb)!, timeline: [] }; } };
+  const now = start + 2 * 3_600_000;
+  await checkShipmentOutcome(db, tenant, client, now);
+  assert.equal((await readOpsMetrics(db, tenant)).confirmedRescueRate, null);
+  await checkShipmentOutcome(db, tenant, client, now);
+  await checkShipmentOutcome(db, tenant, client, now);
+  const metrics = await (await request("metrics")).json();
+  assert.equal(metrics.reattemptsBooked, 3);
+  assert.equal(metrics.confirmedRescueRate, 50);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM timeline WHERE event_type = 'shipment_outcome'").get()?.count, 2);
   sqlite.close();
 });

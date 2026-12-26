@@ -5,6 +5,7 @@ const feedback = find("ops-feedback");
 const filters = find("ops-filters");
 const reply = find("live-reply");
 const takeover = find("live-takeover");
+const copyCustomerLink = find("copy-customer-link");
 const statuses = { queued: "Awaiting opening", open: "Open", pending: "Pending TMS write",
   handoff: "Waiting for ops", closed: "Resolved", opted_out: "Opted out" };
 const reasons = { FUTURE_DELIVERY_REQUESTED: "Future delivery", CUSTOMER_NOT_REACHABLE: "Customer unreachable",
@@ -12,7 +13,7 @@ const reasons = { FUTURE_DELIVERY_REQUESTED: "Future delivery", CUSTOMER_NOT_REA
 const events = { ndr_received: "Failed delivery recorded", agent_message: "Agent message", customer_message: "Customer message",
   action_confirmed: "Customer confirmed the action", action_attempt: "TMS write attempted", action_pending: "TMS write pending",
   action_result: "TMS result", ops_handoff: "Handed to ops", ops_takeover: "Operator took over",
-  operator_message: "Operator replied", reminder: "Reminder sent" };
+  operator_message: "Operator replied", reminder: "Reminder sent", shipment_outcome: "Confirmed shipment outcome" };
 const senders = { agent: "Delivery assistant", customer: "Customer", operator: "Operator" };
 const dateTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 let credential = sessionStorage.getItem("dellivery-ops") ?? "";
@@ -70,6 +71,8 @@ async function metrics() {
   find("metric-booked").textContent = data.reattemptsBooked;
   find("metric-median").textContent = data.medianResolutionMinutes === null ? "—" : `${data.medianResolutionMinutes} min`;
   find("metric-rescue").textContent = data.confirmedRescueRate === null ? "Unavailable" : `${data.confirmedRescueRate}%`;
+  find("metric-rescue-basis").textContent = data.confirmedRescueRate === null
+    ? "No terminal delivery outcomes observed" : "Among cases with a confirmed delivery or return";
   find("ops-updated").textContent = `Metrics as of ${timestamp(data.measuredAt)} IST`;
 }
 
@@ -113,6 +116,7 @@ async function loadQueue() {
 
 function updateControls() {
   const allowed = current && !["closed", "opted_out"].includes(current.state) && !busy;
+  copyCustomerLink.disabled = !allowed;
   takeover.disabled = !allowed || current.owner === "operator";
   for (const field of reply.elements) field.disabled = !allowed || current.owner !== "operator";
   reply.elements.message.placeholder = current?.owner === "operator" ? "Reply as the operator" : "Take over to reply";
@@ -219,6 +223,13 @@ async function operatorAction(action, body) {
   finally { busy = false; updateControls(); }
 }
 takeover.addEventListener("click", () => operatorAction("takeover", {}));
+copyCustomerLink.addEventListener("click", async () => {
+  try {
+    const { url } = await api(`conversations/${selected}/customer-link`);
+    await navigator.clipboard.writeText(new URL(url, location.origin).href);
+    feedback.textContent = "Private chat link copied.";
+  } catch (error) { showError(error); }
+});
 reply.addEventListener("submit", (event) => {
   event.preventDefault();
   const text = reply.elements.message.value.trim();

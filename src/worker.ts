@@ -1,4 +1,5 @@
 import type { D1Database } from "./db.ts";
+import { handleCustomerChat } from "./customer-chat.ts";
 import { handleDemo } from "./demo.ts";
 import { handleEvaluator } from "./evaluator.ts";
 import {
@@ -7,6 +8,7 @@ import {
 import type { ModelBinding } from "./inference.ts";
 import { createTmsClient, pollOpenNdrs, storeNdr, tenantForKey } from "./intake.ts";
 import { handleOps } from "./ops.ts";
+import { checkShipmentOutcome } from "./outcomes.ts";
 
 interface Env {
   DB: D1Database;
@@ -25,6 +27,7 @@ export default {
       return Response.json({ status: "ok", phase: "conversations" });
     }
     if (path.startsWith("/api/demo/")) return handleDemo(request, env.DB);
+    if (path.startsWith("/api/customer/")) return handleCustomerChat(request, env.DB, env.TMS_API_KEY, env.OPS_TOKEN, env.AI);
     if (path.startsWith("/api/ops/")) return handleOps(request, env.DB, env.TMS_API_KEY, env.OPS_TOKEN);
     if (path.startsWith("/api/eval/")) return handleEvaluator(request, env);
     if (request.method === "POST" && path.startsWith("/api/phase3/")
@@ -70,6 +73,7 @@ export default {
       await openQueuedConversations(env.DB, tenant);
       await sendDueReminders(env.DB, tenant);
       await retryOptOuts(env.DB, tenant, client);
+      await checkShipmentOutcome(env.DB, tenant, client);
     }
   },
 };

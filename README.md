@@ -29,6 +29,10 @@ npm run deploy
 
 The [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) runs against the simulator. The [live ops console](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) uses protected access and shows the stored organizer sandbox data.
 
+In live ops, open a conversation and select **Copy private chat link**. The recipient can use that link to post to the sandbox conversation. Share links only with the intended customer or evaluator. The app does not send the links automatically. Rotating the operator credential revokes previously issued customer links.
+
+The confirmed rescue rate covers cases with a TMS-confirmed terminal delivery or return after an accepted action. A scheduled re-attempt alone leaves the outcome unknown. The metric stays unavailable until at least one terminal outcome is observed. The organizer sandbox currently returns HTTP 500 for fresh tenant and test-NDR creation, and live end-to-end confirmation remains open.
+
 ## Grader endpoints
 
 Set `ENABLE_EVAL=true` to expose the grader endpoints. They use the organizer's sandbox with the evaluator-supplied key. The Worker encrypts that key in D1 so the message endpoint can reuse it without receiving it again.

@@ -65,6 +65,10 @@ button:not(:disabled):hover { border-color: var(--focus); }
 .operator-composer { border-top: 1px solid var(--border); }
 body.customer-only .workspace { grid-template-columns: minmax(0, 680px); }
 body.customer-only #ops-panel, body.customer-only #start-form { display: none; }
+.live-empty, body.live-customer .demo-empty, body.live-customer .intro,
+body.live-customer .notice, body.live-customer .badge { display: none; }
+body.live-customer .live-empty { display: inline; }
+body.live-customer .workspace { margin-top: 1rem; }
 @media (max-width: 720px) {
   .shell { width: min(calc(100% - 24px), 1120px); }
   main { padding-top: 23px; }
