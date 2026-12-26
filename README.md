@@ -1,4 +1,8 @@
-# Dellivery NDR rescue: pilot pack (v1.1) (India AI Open, Round 2, FDE Build)
+# Dellivery NDR Rescue
+
+Dellivery NDR Rescue helps customers resolve failed deliveries through a multilingual web chat. It records confirmed actions in the organizer’s TMS and gives operators a live queue, shipment timeline, and human takeover. See the [walkthrough](docs/walkthrough.md) for the hosted demo and the [build plan](BUILD_PLAN.md) for verification results.
+
+## Organizer pilot pack
 
 - client_brief.md: what Dellivery wants and the constraints.
 - kickoff_transcript.md: the kick-off call. Messy, like real ones.
@@ -27,11 +31,11 @@ npx wrangler d1 migrations apply dellivery-ndr-rescue --remote
 npm run deploy
 ```
 
-The [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) runs against the simulator. The [live ops console](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) uses protected access and shows the stored organizer sandbox data.
+The [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) uses test shipments and simulated TMS responses. The [live ops console](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) uses protected access and shows the stored organizer sandbox data.
 
 In live ops, open a conversation and select **Copy private chat link**. The recipient can use that link to post to the sandbox conversation. Share links only with the intended customer or evaluator. The app does not send the links automatically. Rotating the operator credential revokes previously issued customer links.
 
-The confirmed rescue rate covers cases with a TMS-confirmed terminal delivery or return after an accepted action. A scheduled re-attempt alone leaves the outcome unknown. The metric stays unavailable until at least one terminal outcome is observed. The latest sandbox checks created a fresh tenant and test NDR, and the hosted grader opened the live chat and returned a Tamil reply. The original pending booking was retried with its stored key and produced exactly one booking event in the sandbox shipment history.
+The confirmed rescue rate covers cases with a TMS-confirmed terminal delivery or return after an accepted action. The metric stays unavailable until at least one terminal outcome is observed.
 
 ## Grader endpoints
 
@@ -43,3 +47,5 @@ Set `ENABLE_EVAL=true` to expose the grader endpoints. They use the organizer's 
 | `POST /api/eval/conversations/{id}/messages` | `{"text":"<customer message>"}` | `{"messages":[{"text":"<reply>"}]}` |
 
 A customer confirmation waits for the TMS write outcome. If retries exhaust without confirmation, the conversation shows the booking as pending. Run `npm test` to exercise the grader contract and failure recovery with simulated TMS responses.
+
+The hosted grader passed an end-to-end check on a fresh organizer sandbox tenant. The chat opened in English, switched to Hindi, and confirmed a re-attempt in Tamil. The TMS showed zero bookings before confirmation and exactly one after confirmation and replay.
