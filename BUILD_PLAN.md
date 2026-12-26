@@ -98,7 +98,7 @@ Gemma 4 26B matched all 16 intent and language labels in a small masked smoke te
 
 **Exit check.** A fresh sandbox tenant can complete a multilingual chat and its TMS write on the public URL. The background flow, agent safety, and ops view pass their gates. The walkthrough is ready and the exact URL to submit has been verified.
 
-**Hosted evaluator verification.** The deployed Worker enables both exact grader routes through `ENABLE_EVAL`. The evaluator-supplied TMS key is encrypted in D1 and reused for subsequent turns. Hosted tests against a protected simulated transport verified the expected response fields, one effective Tamil booking after a simulated HTTP 500 and lost successful response, and a pending English booking under persistent HTTP 500. The production evaluator rejects simulated conversation IDs, and the temporary simulator credential was removed. The full local test suite passed 25 tests. Live sandbox write-back remains unverified and no live booking request was sent.
+**Initial hosted evaluator verification.** The deployed Worker enables both exact grader routes through `ENABLE_EVAL`. The evaluator-supplied TMS key is encrypted in D1 and reused for subsequent turns. Hosted tests against a protected simulated transport verified the expected response fields, one effective Tamil booking after a simulated HTTP 500 and lost successful response, and a pending English booking under persistent HTTP 500. The production evaluator rejects simulated conversation IDs, and the temporary simulator credential was removed. The local suite passed 25 tests at that checkpoint.
 
 **Submission checks on 26 December.** The [public demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) rendered in a Cloudflare-hosted browser. The hosted grader endpoints both returned HTTP 400 for malformed input. The exact deployed bundle, run in isolation with `ENABLE_EVAL=false`, returned HTTP 404 on both routes before accessing any dependencies. Live ops metrics returned HTTP 401 without credentials and HTTP 200 with them. Cloudflare's once-per-minute cron wrote a recent polling timestamp, and the imported cohort recorded 1,998 reminders and 1,998 handoffs, with the earliest in each stage at the configured 30-minute interval. A simulated Workers AI outage sent ambiguous intent to clarification. The [organizer walkthrough](docs/walkthrough.md) is ready, with the healthy and outage demo paths rehearsed against the hosted simulator.
 
@@ -108,7 +108,9 @@ Gemma 4 26B matched all 16 intent and language labels in a small masked smoke te
 
 **Live booking verified on 26 December 2026.** The team retried the original pending 28 December evening booking using the unchanged payload and stored idempotency key. The TMS shipment went from `NDR` with zero booking events to `REATTEMPT_SCHEDULED` with exactly one booking event. Hosted ops showed one accepted booking, zero pending, and one resolved conversation.
 
-**Remaining exit checks.** A terminal delivery outcome is still unverified. The independent grader tenant passed the opening and language-selection checks. The existing scheduled tenant supplied the live booking verification. The submission form remains unsubmitted.
+**Fresh-tenant grader exit check passed on 26 December 2026.** The two public grader endpoints handled an English opening, a Hindi reply, and a switch to Tamil on a fresh sandbox tenant and synthetic NDR. The grader proposed 28 December evening in Tamil and waited for confirmation. A direct TMS read showed zero booking events before confirmation. After the Tamil success reply, the shipment was `REATTEMPT_SCHEDULED` with exactly one booking event. Repeating the same confirmation through the grader left the TMS count at one.
+
+**Remaining checks.** A terminal delivery outcome is still unverified, so the live rescue percentage remains unavailable. The submission form remains unsubmitted.
 
 ## After mandatory verification
 
