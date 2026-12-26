@@ -25,7 +25,6 @@ main { padding-block: 34px 52px; }
 .intro h1 { margin: 0; font-size: clamp(2rem, 4.2vw, 3.15rem); letter-spacing: -.055em; line-height: 1.07; }
 .intro p { margin: 10px 0 18px; color: var(--muted); }
 .notice { border: 1px solid #e2cf9d; border-left: 4px solid #b98523; background: #fff7e5; color: #4c390f; border-radius: 8px; padding: 11px 14px; font-size: .9rem; }
-.notice p { margin: 4px 0 0; line-height: 1.45; }
 .setup { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 18px; }
 .setup label { display: grid; gap: 5px; font-size: .84rem; font-weight: 650; }
 .setup .check { display: flex; gap: 7px; align-items: center; min-height: 40px; }

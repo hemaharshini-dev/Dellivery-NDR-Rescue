@@ -2,7 +2,7 @@
 
 ## Three-minute demo
 
-1. Open the [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/). Leave **Reschedule a delivery** selected and click **Start demo**. The top banner identifies the simulated TMS and the open live verification issue.
+1. Open the [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/). Leave **Reschedule a delivery** selected and click **Start demo**. The banner explains that the demo uses test shipments and simulated TMS responses.
 2. Click **Suggest a slot** and **Send**. Read the proposed date and slot back from the chat. Click **Confirm** and **Send**. Show the one simulated booking in the ops timeline.
 3. Start a new demo with **Simulate a TMS outage** enabled. Repeat the same steps. Show the pending status and error event in the timeline. Explain that the agent waits for TMS acceptance before telling a customer the re-attempt is booked.
 4. Start another demo, open **Open customer view**, and click **Take over** in the original tab. Send an operator reply and show it in the customer view. A customer response during takeover remains in the conversation for ops.
