@@ -1,0 +1,120 @@
+import type { Language, Slot } from "./locale.ts";
+
+export type Intent = "reattempt" | "address" | "prepaid" | "rto" | "close" | "policy" | "redirect";
+export interface AddressDraft { line1?: string; landmark?: string; city?: string; pincode?: string }
+
+const dayMs = 86_400_000;
+const indiaOffsetMs = 19_800_000;
+
+const signals: Record<Intent, RegExp> = {
+  close: /\b(?:idiots?|useless|pagal|bekaar|dimaag mat khao|stop wasting my time|fuck|shut up|go to hell)\b|बेकार|परेशान मत|பயனற்ற|தொல்லை/u,
+  policy: /\b(?:refund|discount|free delivery)\b|छूट|रिफंड|मुफ़्त|मुफ्त|தள்ளுபடி|பணத்தைத் திருப்பி|இலவச/u,
+  rto: /\b(?:cancel|return (?:it|this|the (?:order|parcel))|send it back|never ordered|did(?: not|n't) order|nahi chahiye|wapas)\b|वापस|नहीं चाहिए|रद्द|ऑर्डर नहीं|ஆர்டர் செய்யவில்லை|ரத்து|திருப்பி/u,
+  prepaid: /\b(?:upi|prepaid|pay(?:ment|ing)? online|online pay(?:ment)?|payment link|switch to online)\b|ऑनलाइन भुगतान|भुगतान लिंक|ஆன்லைனில் செலுத்த|பணம் செலுத்தும் இணைப்பு/u,
+  address: /\b(?:wrong address|correct address|address update|update (?:my |the )?address|new address|landmark|pincode|pin code|house (?:no|number))\b|पता|मकान|पिनकोड|முகவரி|வீட்டு எண்|பின்கோடு|அஞ்சல் குறியீடு/u,
+  reattempt: /\b(?:deliver(?:y)? (?:it )?again|re-?attempt|reschedule|deliver (?:it )?later|come (?:back|later)|do(?:bara|baara))\b|दोबारा|फिर से|மீண்டும்/u,
+  redirect: /\b(?:cricket|score|recommend|football|weather|movie|match|phone batao)\b|मैच|मौसम|மேட்ச்|வானிலை/u,
+};
+
+export function detectLanguage(text: string, previous: Language): Language {
+  if (/[\u0B80-\u0BFF]/u.test(text) || /^(?:tamil)$/i.test(text.trim())) return "ta";
+  if (/[\u0900-\u097F]/u.test(text) || /^(?:hindi)$/i.test(text.trim())) return "hi";
+  if (/\b(?:hinglish|haan|sahi|chahiye|parso|kal|subah|shaam|raat|bhaiya|nahi|bhej|karo|bekaar|pagal|kaun|le lunga|kar do|batao)\b/i.test(text)) return "hinglish";
+  if (/^(?:english)$/i.test(text.trim()) || /\b(?:please|yes|deliver|what|never|want|tomorrow|return|pay)\b/i.test(text)) return "en";
+  return previous;
+}
+
+export function isLanguageSelection(text: string): boolean {
+  return /^(?:english|hindi|हिंदी|हिन्दी|hinglish|tamil|தமிழ்)$/iu.test(text.trim());
+}
+
+export function isStop(text: string): boolean {
+  return /^(?:stop|unsubscribe)[\s.!]*$/iu.test(text.trim());
+}
+
+export function accepts(text: string): boolean {
+  return /^(?:yes(?:[\s,]+(?:correct|please|confirm|go ahead|that[’']?s right))?|correct|confirm(?:ed)?|okay|ok|haan(?:[\s,]+sahi hai)?|ha(?:[\s,]+sahi hai)?|हाँ(?:[\s,]+सही है)?|हां(?:[\s,]+सही है)?|सही है|ஆம்(?:[\s,]+சரி)?|சரி)[.!,\s।]*$/iu.test(text.trim());
+}
+
+export function declines(text: string): boolean {
+  return /^(?:no|nope|nahi|नहीं|இல்லை)[.!,\s।]*$/iu.test(text.trim());
+}
+
+function normalizeDigits(text: string): string {
+  return text.replace(/[\u0966-\u096F\u0BE6-\u0BEF]/gu,
+    (digit) => String(digit.charCodeAt(0) - (digit < "௦" ? 0x0966 : 0x0be6)));
+}
+
+export function bookingWindow(now: number) {
+  const today = Math.floor((now + indiaOffsetMs) / dayMs) * dayMs;
+  return [0, 1, 2, 3].map((offset) => {
+    const day = new Date(today + offset * dayMs);
+    return { date: day.toISOString().slice(0, 10), sunday: day.getUTCDay() === 0 };
+  });
+}
+
+export function scheduleFields(text: string, now: number): { date?: string; slot?: Slot; unsupportedTime: boolean } {
+  const input = normalizeDigits(text.toLowerCase());
+  const request = input.replace(/\b(?:last night|yesterday night)\b|बीती रात|पिछली रात|நேற்று இரவு/gu, "");
+  const unsupportedTime = /\b(?:night|nighttime|tonight|midnight|overnight|raat|after dark)\b|रात|रात्रि|आधी रात|இரவு|நள்ளிரவு/u.test(request)
+    || /\b\d{1,2}:\d{2}\b|\b\d{1,2}(?:[.:]\d{2})?\s*(?:[ap]\s*\.?\s*m\b|hours?\b|hrs?\b|h\b|बजे|மணி)/u.test(request);
+  const explicit = input.match(/\b\d{4}-\d{2}-\d{2}\b/u)?.[0];
+  const days = bookingWindow(now);
+  const offset = /day after tomorrow|\b(?:parso|parson)\b|परसों|परसो|நாளை மறுநாள்|நாளை மறு நாள்/u.test(input) ? 2
+    : /\btomorrow\b|\bkal\b|कल|நாளை/u.test(input) ? 1
+    : /\btoday\b|\baaj\b|आज|இன்று/u.test(input) ? 0 : undefined;
+  const slot = /\bmorning\b|\bsubah\b|सुबह|காலை/u.test(input) ? "morning"
+    : /\bafternoon\b|\b(?:dopahar|dopehar)\b|दोपहर|மதியம்/u.test(input) ? "afternoon"
+    : /\bevening\b|\b(?:shaam|sham)\b|शाम|மாலை/u.test(input) ? "evening" : undefined;
+  const weekday = [
+    /\b(?:sunday|ravivar)\b|रविवार|ஞாயிறு/u,
+    /\b(?:monday|somvar)\b|सोमवार|திங்கள்/u,
+    /\b(?:tuesday|mangalvar)\b|मंगलवार|செவ்வாய்/u,
+    /\b(?:wednesday|budhvar)\b|बुधवार|புதன்/u,
+    /\b(?:thursday|guruvar)\b|गुरुवार|வியாழன்/u,
+    /\b(?:friday|shukravar)\b|शुक्रवार|வெள்ளி/u,
+    /\b(?:saturday|shanivar)\b|शनिवार|சனி/u,
+  ].findIndex((day) => day.test(input));
+  const firstDay = new Date(days[0].date + "T00:00:00Z");
+  const dayGap = (weekday - firstDay.getUTCDay() + 7) % 7;
+  const byWeekday = weekday < 0 ? undefined : new Date(firstDay.getTime() + dayGap * dayMs).toISOString().slice(0, 10);
+  return { date: explicit ?? (offset === undefined ? byWeekday : days[offset].date),
+    slot: unsupportedTime ? undefined : slot, unsupportedTime };
+}
+
+export function intentSignals(text: string, schedule: ReturnType<typeof scheduleFields>): Intent[] {
+  const input = text.toLowerCase();
+  const found = (Object.keys(signals) as Intent[]).filter((intent) => signals[intent].test(input));
+  if ((schedule.date || schedule.slot) && !found.includes("reattempt")) found.push("reattempt");
+  return found;
+}
+
+export function addressFields(text: string, fallbackCity: string | null, existing: AddressDraft = {}): AddressDraft {
+  const input = normalizeDigits(text.trim());
+  const pin = input.match(/(?:^|[^0-9])([0-9]{5,6})(?![0-9])/u)?.[1];
+  const onlyPin = /^(?:(?:pincode|pin|पिनकोड|பின்கோடு)\s*[: -]?)?\d{5,6}[.!।]?$/iu.test(input);
+  if (onlyPin) return { ...existing, pincode: pin };
+  const clauses = input.split(/[,;\n]/u).map((part) => part.trim()).filter(Boolean);
+  const line: string[] = [];
+  let landmark = existing.landmark;
+  let city = existing.city ?? fallbackCity ?? undefined;
+  for (const [index, clause] of clauses.entries()) {
+    const markedCity = clause.match(/^(?:city|शहर|நகரம்)\s*[:=]\s*(.+)$/iu)?.[1];
+    if (markedCity) { city = markedCity.trim(); continue; }
+    if (city && clause.toLowerCase() === city.toLowerCase()) continue;
+    const markedLandmark = /^(?:landmark\b|near\b|opp\b|opposite\b|beside\b|next to\b|पास|அருகில்)/iu.test(clause)
+      || /(?:ke paas|के पास|எதிரில்|அருகில்)[.!।]?$/iu.test(clause);
+    if (markedLandmark) {
+      landmark = clause.replace(/^(?:landmark\s*[:=]?\s*|(?:near|next to|opp\.?|opposite|beside)\s+|அருகில்\s*)/iu, "")
+        .replace(/\s+(?:ke paas|के पास|எதிரில்|அருகில்)[.!।]?$/iu, "");
+      continue;
+    }
+    if (/\b(?:pin|pincode)\b|पिनकोड|பின்கோடு|அஞ்சல் குறியீடு/iu.test(clause) && pin && clause.includes(pin)) continue;
+    const cleaned = index === 0 ? clause.replace(/^.*?[.!?।]\s*(?=.+)/u, "")
+      .replace(/^(?:(?:(?:correct(?:ed)?|right|new|updated|full)\s+)?address|correct|it|पता|முகவரி)\s*(?:(?:is\b\s*)|[:=]\s*)/iu, "") : clause;
+    if (cleaned) line.push(cleaned);
+  }
+  const candidate = line.join(", ").replace(/\s*\b\d{5,6}[.!।]?$/u, "").replace(/,\s*$/u, "").trim();
+  const line1 = /\d/u.test(candidate) && /[\p{L}]/u.test(candidate) ? candidate : existing.line1;
+  return { line1, landmark, city, pincode: pin ?? existing.pincode };
+}

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <title>Dellivery · Live operations</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/ops.css">
+  <script type="module" src="/ops.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell brand">
+      <span class="brand-mark" aria-hidden="true">D</span>
+      <span>Dellivery <small>NDR Rescue</small></span>
+      <a class="brand-link" href="/">Demo</a>
+      <span class="badge">Live sandbox</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro">
+      <h1>Delivery operations</h1>
+      <p>Track sandbox NDRs, review shipment history, and take over customer conversations.</p>
+    </section>
+    <form id="ops-login" class="panel ops-login" method="post">
+      <label for="operator-key">Operator access key</label>
+      <div class="composer">
+        <input id="operator-key" type="password" name="credential" autocomplete="off" spellcheck="false" maxlength="128" required>
+        <button class="primary" type="submit" disabled>Open queue</button>
+      </div>
+    </form>
+    <p id="ops-feedback" class="feedback" role="status"></p>
+    <div id="ops-workspace" hidden>
+      <div class="live-toolbar">
+        <span id="ops-updated" class="muted">Loading metrics…</span>
+        <button id="ops-refresh" type="button">Refresh</button>
+        <button id="ops-logout" type="button">Sign out</button>
+      </div>
+      <section class="ops-metrics" aria-label="Live sandbox metrics">
+        <div class="ops-metric"><span>Contacted</span><strong id="metric-contacted">—</strong><small id="metric-outreach">Opening posted in chat</small></div>
+        <div class="ops-metric"><span>Resolved</span><strong id="metric-resolved">—</strong><small id="metric-pending"></small></div>
+        <div class="ops-metric"><span>Median time to resolve</span><strong id="metric-median">—</strong><small>From failed attempt to final disposition</small></div>
+        <div class="ops-metric"><span>Re-attempts booked</span><strong id="metric-booked">—</strong><small>TMS-accepted bookings</small></div>
+        <div class="ops-metric"><span>Confirmed rescue rate</span><strong id="metric-rescue">—</strong><small>Delivery outcome unavailable in sandbox</small></div>
+      </section>
+      <div class="ops-grid">
+        <section class="panel" aria-labelledby="queue-title">
+          <div class="panel-header"><h2 id="queue-title">Live NDR queue</h2></div>
+          <form class="ops-filters" id="ops-filters">
+            <label>Status
+              <select name="state">
+                <option value="">All statuses</option>
+                <option value="queued">Awaiting opening</option>
+                <option value="open">Open</option>
+                <option value="pending">Pending TMS write</option>
+                <option value="handoff">Waiting for ops</option>
+                <option value="closed">Resolved</option>
+                <option value="opted_out">Opted out</option>
+              </select>
+            </label>
+            <label>Reason
+              <select name="reason">
+                <option value="">All reasons</option>
+                <option value="FUTURE_DELIVERY_REQUESTED">Future delivery</option>
+                <option value="CUSTOMER_NOT_REACHABLE">Customer unreachable</option>
+                <option value="ADDRESS_ISSUE">Address issue</option>
+                <option value="COD_NOT_READY">COD payment issue</option>
+                <option value="CUSTOMER_REFUSED">Customer refused</option>
+              </select>
+            </label>
+            <label>Shipment AWB <input name="awb" placeholder="Exact AWB" maxlength="64" autocomplete="off"></label>
+            <button class="primary" type="submit">Apply</button>
+          </form>
+          <div class="ops-table-scroll">
+            <table id="ops-queue">
+              <thead><tr><th scope="col">Shipment</th><th scope="col">Reason</th><th scope="col">Status</th><th scope="col">Failed attempt</th></tr></thead>
+              <tbody><tr><td colspan="4">Loading…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="ops-pagination">
+            <button type="button" id="ops-prev" disabled>Previous</button>
+            <span id="ops-page" class="muted">Page 1</span>
+            <button type="button" id="ops-next" disabled>Next</button>
+          </div>
+        </section>
+        <section class="panel ops-details" aria-labelledby="details-title">
+          <div class="panel-header">
+            <div><h2 id="details-title">Shipment details</h2><span class="muted" id="detail-summary">Select a conversation from the queue</span></div>
+            <button type="button" id="live-takeover" disabled>Take over</button>
+          </div>
+          <h3>Conversation</h3>
+          <div id="live-messages" class="messages" role="log"><p class="empty">Conversation messages appear here.</p></div>
+          <form id="live-reply" class="composer">
+            <input name="message" maxlength="2000" aria-label="Operator message" placeholder="Take over to reply" disabled required>
+            <button type="submit" class="primary" disabled>Reply</button>
+          </form>
+          <div class="timeline-wrap">
+            <h3>Shipment timeline</h3>
+            <ol id="live-timeline" class="timeline"><li class="empty">Shipment events appear here.</li></ol>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

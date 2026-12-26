@@ -38,4 +38,4 @@ Give operators a filterable queue, conversation history, shipment timeline, and 
 | Model quality or free-tier limits | Test all four languages using masked examples. Record response quality, token usage, and latency. Use localized replies for common steps and route uncertain conversations to ops. |
 | Incomplete outcome data | Verify TMS shipment status and timeline in Phase 1. Keep the confirmed rescue metric unavailable if the sandbox cannot provide delivery outcomes. |
 
-Sources: [Client brief](../client_brief.md), [kickoff transcript](../kickoff_transcript.md), [problem statement](../Dellivery%20NDR%20Rescue%20Problem%20statement.docx), and [TMS reference](../TMS%20sandbox%20content.docx).
+Sources include the [client brief](../client_brief.md), [kickoff transcript](../kickoff_transcript.md), [problem statement](../DelliveryNDRRescueProblemstatement.docx), and [TMS reference](../TMSsandboxcontent.docx).

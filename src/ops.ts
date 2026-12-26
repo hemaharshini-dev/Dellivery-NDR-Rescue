@@ -1,0 +1,102 @@
+import type { D1Database } from "./db.ts";
+import { tenantForKey } from "./intake.ts";
+import { operatorTurn, opsJson as json } from "./operator.ts";
+
+const PAGE_SIZE = 24;
+const queueStates = ["queued", "open", "pending", "handoff", "closed", "opted_out"];
+
+const queueFields = `
+  SELECT n.ndr_id, n.awb, n.brand, n.reason_code, n.attempted_at, n.owner, c.id,
+    c.language, c.started_at, c.resolved_at,
+    CASE WHEN EXISTS (
+      SELECT 1 FROM customer_opt_outs o WHERE o.tenant = n.tenant AND o.customer_key = n.customer_key
+    ) THEN 'opted_out' ELSE COALESCE(c.status, 'queued') END AS state
+  FROM ndrs n LEFT JOIN conversations c ON c.tenant = n.tenant AND c.ndr_id = n.ndr_id`;
+
+async function readQueue(db: D1Database, tenant: string, url: URL): Promise<Response> {
+  const state = url.searchParams.get("state") ?? "";
+  const reason = url.searchParams.get("reason")?.trim().slice(0, 50) || null;
+  const awb = url.searchParams.get("awb")?.trim().slice(0, 64) || null;
+  const rawPage = url.searchParams.get("page") ?? "1";
+  if (!/^\d{1,3}$/u.test(rawPage) || Number(rawPage) < 1 || (state && !queueStates.includes(state))) {
+    return json({ error: "Invalid queue filter." }, 400);
+  }
+  const page = Number(rawPage);
+  const { results } = await db.prepare(`SELECT * FROM (${queueFields}
+      WHERE n.tenant = ? AND (? IS NULL OR n.reason_code = ?) AND (? IS NULL OR n.awb = ?)
+    ) q WHERE (? = '' OR q.state = ?)
+    ORDER BY q.attempted_at DESC, q.ndr_id DESC LIMIT ? OFFSET ?`)
+    .bind(tenant, reason, reason, awb, awb, state, state, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE).all();
+  return json({ shipments: results.slice(0, PAGE_SIZE), page, hasNext: results.length > PAGE_SIZE && page < 999 });
+}
+
+export async function readOpsMetrics(db: D1Database, tenant: string) {
+  const result = await db.prepare(`WITH conversations_and_times AS (
+    SELECT c.status, c.resolved_at,
+      ROUND((julianday(c.started_at) - julianday(n.attempted_at)) * 86400000) AS outreach_ms,
+      ROUND((julianday(c.resolved_at) - julianday(n.attempted_at)) * 86400000) AS resolution_ms
+    FROM conversations c JOIN ndrs n ON n.tenant = c.tenant AND n.ndr_id = c.ndr_id
+    WHERE c.tenant = ?
+  ), resolution_ranks AS (
+    SELECT resolution_ms, ROW_NUMBER() OVER (ORDER BY resolution_ms) AS seq, COUNT(*) OVER () AS total
+    FROM conversations_and_times WHERE resolution_ms >= 0
+  )
+  SELECT COUNT(*) AS contacted, COUNT(resolved_at) AS resolved,
+    COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending,
+    COUNT(CASE WHEN outreach_ms >= 0 THEN 1 END) AS outreachMeasured,
+    COUNT(CASE WHEN outreach_ms BETWEEN 0 AND 1800000 THEN 1 END) AS outreachWithin30m,
+    (SELECT ROUND(AVG(resolution_ms) / 60000, 1) FROM resolution_ranks
+     WHERE seq IN ((total + 1) / 2, (total + 2) / 2)) AS medianResolutionMinutes,
+    (SELECT COUNT(*) FROM actions WHERE tenant = ? AND action = 'reattempt' AND status = 'accepted') AS reattemptsBooked
+  FROM conversations_and_times`).bind(tenant, tenant)
+    .first<{ contacted: number; resolved: number; pending: number; outreachMeasured: number;
+      outreachWithin30m: number; medianResolutionMinutes: number | null; reattemptsBooked: number }>();
+  if (!result) throw new Error("Operations metrics are unavailable");
+  return { ...result, confirmedRescueRate: null, measuredAt: new Date().toISOString() };
+}
+
+// Reuse a recent calculation for operators sharing the same Worker isolate.
+let cachedMetrics: { db: D1Database; tenant: string; expires: number; value: ReturnType<typeof readOpsMetrics> } | undefined;
+
+async function getMetrics(db: D1Database, tenant: string): Promise<Response> {
+  const now = Date.now();
+  if (!cachedMetrics || cachedMetrics.db !== db || cachedMetrics.tenant !== tenant || cachedMetrics.expires <= now) {
+    const value = readOpsMetrics(db, tenant);
+    cachedMetrics = { db, tenant, expires: now + 45_000, value };
+    value.catch(() => { if (cachedMetrics?.value === value) cachedMetrics = undefined; });
+  }
+  return json(await cachedMetrics.value);
+}
+
+async function details(db: D1Database, tenant: string, id: string): Promise<Response> {
+  const shipment = await db.prepare(`${queueFields} WHERE n.tenant = ? AND c.id = ?`).bind(tenant, id)
+    .first<{ ndr_id: string; id: string }>();
+  if (!shipment) return json({ error: "Conversation unavailable." }, 404);
+  const [{ results: messages }, { results: timeline }, { results: actions }] = await Promise.all([
+    db.prepare("SELECT sender, text, at FROM messages WHERE conversation_id = ? ORDER BY at DESC, rowid DESC LIMIT 120").bind(id).all(),
+    db.prepare(`SELECT event_type, at, detail FROM timeline
+      WHERE tenant = ? AND ndr_id = ? ORDER BY at DESC, rowid DESC LIMIT 150`).bind(tenant, shipment.ndr_id).all(),
+    db.prepare(`SELECT action, status, created_at FROM actions WHERE tenant = ? AND ndr_id = ?
+      ORDER BY created_at DESC LIMIT 30`).bind(tenant, shipment.ndr_id).all(),
+  ]);
+  return json({ shipment, messages: messages.reverse(), timeline, actions });
+}
+
+export async function handleOps(request: Request, db: D1Database, tmsApiKey: string, opsToken?: string): Promise<Response> {
+  if (!opsToken) return json({ error: "Live operator access is not configured." }, 503);
+  const supplied = request.headers.get("Authorization");
+  if (supplied !== `Bearer ${opsToken}`) return json({ error: "Operator access required." }, 401);
+  const tenant = await tenantForKey(tmsApiKey);
+  const url = new URL(request.url);
+  if (request.method === "GET" && url.pathname === "/api/ops/queue") return readQueue(db, tenant, url);
+  if (request.method === "GET" && url.pathname === "/api/ops/metrics") return getMetrics(db, tenant);
+  const match = /^\/api\/ops\/conversations\/([a-f0-9-]{36})(?:\/(takeover|operator-message))?$/u.exec(url.pathname);
+  if (match) {
+    const [, id, action] = match;
+    if (request.method === "GET" && !action) return details(db, tenant, id);
+    if (request.method === "POST" && (action === "takeover" || action === "operator-message")) {
+      return operatorTurn(db, tenant, id, action, request);
+    }
+  }
+  return json({ error: "Route unavailable." }, 404);
+}

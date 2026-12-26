@@ -9,7 +9,8 @@ export interface NdrEvent {
   brand: string;
   reason_code: string;
   attempted_at: string;
-  customer: { preferred_language: string | null };
+  customer: { preferred_language: string | null; phone?: string };
+  address?: { city?: string };
 }
 
 export interface NdrPage {
@@ -20,6 +21,9 @@ export interface NdrPage {
 export interface Shipment {
   status: string;
   timeline: { at: string; event: string; detail: unknown }[];
+  payment_mode?: string;
+  address?: { pincode?: string };
+  opted_out?: boolean;
 }
 
 export type ShipmentAction = "reattempt" | "address" | "payment-mode" | "rto" | "opt-out";
@@ -63,7 +67,7 @@ export class TmsClient {
 
   async ndrForAwb(awb: string): Promise<NdrEvent | undefined> {
     const page = await this.request<NdrPage>(`/v1/ndr?awb=${encodeURIComponent(awb)}`);
-    return page.data.find((event) => event.awb === awb);
+    return page.data.find((event) => event.awb === awb && event.ndr_id);
   }
 
   async shipment(awb: string): Promise<Shipment> {

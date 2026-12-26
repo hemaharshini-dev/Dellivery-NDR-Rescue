@@ -1,6 +1,7 @@
 export interface D1Statement {
   bind(...values: (string | number | null)[]): D1Statement;
   first<T>(): Promise<T | null>;
+  all<T>(): Promise<{ results: T[] }>;
   run(): Promise<{ success: boolean }>;
 }
 

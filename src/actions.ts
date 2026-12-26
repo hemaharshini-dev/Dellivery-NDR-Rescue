@@ -56,15 +56,22 @@ export async function confirmAction(
   ).bind(lease, now + 120_000, tenant, ndrId, confirmationId, now).first<{ status: "pending" }>();
   if (!claim) return readActionStatus(db, confirmation);
 
+  await db.prepare(
+    `INSERT INTO timeline (tenant, ndr_id, event_key, event_type, at, detail)
+     VALUES (?, ?, ?, 'action_attempt', ?, ?)`,
+  ).bind(tenant, ndrId, `${eventKey}:attempt:${lease}`, new Date().toISOString(), action).run();
   let status: SavedAction["status"] = "accepted";
   try {
     await client.write(saved.awb, saved.action, JSON.parse(saved.payload), saved.idempotency_key);
   } catch (error) {
     if (!(error instanceof TmsError) || error.retryable) {
-      await db.prepare(
-        `UPDATE actions SET lease = NULL, lease_until = 0
-         WHERE tenant = ? AND ndr_id = ? AND confirmation_id = ? AND lease = ?`,
-      ).bind(tenant, ndrId, confirmationId, lease).run();
+      const detail = error instanceof TmsError ? (error.status === undefined ? "connection" : `HTTP ${error.status}`) : "interrupted";
+      await db.batch([
+        db.prepare(`UPDATE actions SET lease = NULL, lease_until = 0
+          WHERE tenant = ? AND ndr_id = ? AND confirmation_id = ? AND lease = ?`).bind(tenant, ndrId, confirmationId, lease),
+        db.prepare(`INSERT INTO timeline (tenant, ndr_id, event_key, event_type, at, detail)
+          VALUES (?, ?, ?, 'action_pending', ?, ?)`).bind(tenant, ndrId, `${eventKey}:pending:${lease}`, new Date().toISOString(), detail),
+      ]);
       return readActionStatus(db, confirmation);
     }
     status = "rejected";

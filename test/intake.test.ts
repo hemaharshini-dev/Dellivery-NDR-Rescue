@@ -1,56 +1,24 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { confirmAction } from "../src/actions.ts";
-import type { D1Database, D1Statement } from "../src/db.ts";
 import { pollOpenNdrs } from "../src/intake.ts";
 import { TmsClient } from "../src/tms.ts";
-
-function createDatabase() {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(readFileSync(new URL("../migrations/0001_intake.sql", import.meta.url), "utf8"));
-  sqlite.exec(readFileSync(new URL("../migrations/0002_action_lease.sql", import.meta.url), "utf8"));
-  const db: D1Database = {
-    prepare(sql) {
-      const statement = sqlite.prepare(sql);
-      let values: (string | number | null)[] = [];
-      const bound: D1Statement = {
-        bind(...bindings) {
-          values = bindings;
-          return bound;
-        },
-        async first<T>() {
-          return (statement.get(...values) as T | undefined) ?? null;
-        },
-        async run() {
-          statement.run(...values);
-          return { success: true };
-        },
-      };
-      return bound;
-    },
-    async batch(statements) {
-      sqlite.exec("BEGIN");
-      try {
-        const results = [];
-        for (const statement of statements) results.push(await statement.run());
-        sqlite.exec("COMMIT");
-        return results;
-      } catch (error) {
-        sqlite.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  };
-  return { db, sqlite };
-}
+import { createDatabase } from "./database.ts";
 
 test("resumes a 40-page feed and deduplicates a complete second pass", async () => {
   const { db, sqlite } = createDatabase();
   const events = readFileSync(new URL("../ndr_events.jsonl", import.meta.url), "utf8")
     .trim().split("\n").map((entry) => JSON.parse(entry));
   const visited: number[] = [];
+  let pageImports = 0;
+  const countingDb = {
+    ...db,
+    prepare(sql: string) {
+      if (sql.startsWith("INSERT INTO ndrs ")) pageImports++;
+      return db.prepare(sql);
+    },
+  };
   const client = new TmsClient({
     apiKey: "fake-tenant",
     reserveRequest: async () => {},
@@ -64,11 +32,16 @@ test("resumes a 40-page feed and deduplicates a complete second pass", async () 
     },
   });
 
-  for (let run = 0; run < 16; run++) await pollOpenNdrs(db, "tenant", client);
+  for (let run = 0; run < 16; run++) await pollOpenNdrs(countingDb, "tenant", client, "fake-tenant");
   assert.deepEqual(visited, [...Array(80)].map((_, index) => index % 40 + 1));
+  assert.equal(pageImports, 40);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS total FROM ndrs").get()?.total, 2_000);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS total FROM timeline").get()?.total, 2_000);
   assert.equal(sqlite.prepare("SELECT next_page FROM poll_state").get()?.next_page, 1);
+  events[0] = { ...events[0], ndr_id: "new-event" };
+  await pollOpenNdrs(countingDb, "tenant", client, "fake-tenant");
+  assert.equal(pageImports, 41);
+  assert.ok(sqlite.prepare("SELECT 1 FROM ndrs WHERE ndr_id = ?").get("new-event"));
   sqlite.close();
 });
 
@@ -105,7 +78,8 @@ test("persists a confirmation and reuses its key after the TMS loses a successfu
   assert.equal(await confirmAction(db, client, confirmation), "accepted");
   assert.equal(booked.size, 1);
   assert.equal(observedKeys.length, 5);
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS total FROM timeline").get()?.total, 2);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS total FROM timeline").get()?.total, 5);
+  assert.equal(sqlite.prepare("SELECT detail FROM timeline WHERE event_type = 'action_pending'").get()?.detail, "connection");
   sqlite.close();
 });
 

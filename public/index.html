@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Dellivery · NDR Rescue</title>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell brand">
+      <span class="brand-mark" aria-hidden="true">D</span>
+      <span>Dellivery <small>NDR Rescue</small></span>
+      <a class="brand-link" href="/ops">Live ops</a>
+      <span class="badge">Demo mode</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="title">
+      <h1 id="title">Failed delivery rescue</h1>
+      <p>Play the customer, confirm a delivery action, and inspect what the operator sees.</p>
+    </section>
+    <aside class="notice">
+      <strong>Live TMS write verification is pending</strong>
+      <p>The latest sandbox write check returned HTTP 500. This demo uses synthetic shipments and simulated TMS responses.</p>
+    </aside>
+    <form id="start-form" class="setup">
+      <label>Delivery scenario
+        <select name="reason" id="reason">
+          <option value="FUTURE_DELIVERY_REQUESTED">Reschedule a delivery</option>
+          <option value="CUSTOMER_NOT_REACHABLE">Customer unreachable</option>
+          <option value="ADDRESS_ISSUE">Correct the address</option>
+          <option value="COD_NOT_READY">Switch to online payment</option>
+          <option value="CUSTOMER_REFUSED">Return the parcel</option>
+        </select>
+      </label>
+      <label>Language
+        <select name="language">
+          <option value="en">English</option>
+          <option value="hi">हिंदी</option>
+          <option value="hinglish">Hinglish</option>
+          <option value="ta">தமிழ்</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" name="failWrites"> Simulate a TMS outage</label>
+      <button class="primary" type="submit">Start demo</button>
+    </form>
+    <p id="feedback" class="feedback" role="status"></p>
+    <div class="workspace">
+      <section class="panel chat" aria-labelledby="chat-title">
+        <div class="panel-header">
+          <div><h2 id="chat-title">Customer chat</h2><span id="chat-state" class="muted">Ready when you are</span></div>
+          <a id="customer-link" class="small-link" target="_blank" rel="noopener" hidden>Open customer view</a>
+        </div>
+        <div id="messages" class="messages" role="log" aria-live="polite">
+          <p class="empty">Start a demo to open a conversation.</p>
+        </div>
+        <div id="quick-actions" class="quick-actions" hidden>
+          <button type="button" data-sample="slot">Suggest a slot</button>
+          <button type="button" data-sample="confirm">Confirm</button>
+          <button type="button" data-sample="stop">STOP</button>
+        </div>
+        <form id="customer-form" class="composer">
+          <input aria-label="Customer message" name="message" maxlength="2000" placeholder="Write a message" autocomplete="off" disabled required>
+          <button class="primary" type="submit" disabled>Send</button>
+        </form>
+      </section>
+      <section class="panel ops" aria-labelledby="ops-title" id="ops-panel">
+        <div class="panel-header">
+          <div><h2 id="ops-title">Ops view</h2><span id="ops-state" class="muted">No active demo</span></div>
+          <button type="button" id="takeover" class="takeover" disabled>Take over</button>
+        </div>
+        <div id="action-summary" class="action-summary">A booking appears here after the simulated TMS accepts it.</div>
+        <div class="timeline-wrap">
+          <h3>Shipment timeline</h3>
+          <ol id="timeline" class="timeline"><li class="empty">Conversation events appear here.</li></ol>
+        </div>
+        <form id="operator-form" class="composer operator-composer">
+          <input aria-label="Operator message" name="message" maxlength="2000" placeholder="Take over to reply" autocomplete="off" disabled required>
+          <button type="submit" class="primary" disabled>Reply</button>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
