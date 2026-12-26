@@ -11,10 +11,12 @@ const takeover = find("takeover");
 const messagesView = find("messages");
 const timelineView = find("timeline");
 const feedback = find("feedback");
+const modePicker = start.elements.mode;
+const outageOption = find("outage-option");
 const labels = {
   ndr_received: "Failed delivery recorded", agent_message: "Agent message", customer_message: "Customer message",
-  action_confirmed: "Customer confirmed the action", action_attempt: "Simulated TMS write",
-  action_pending: "Simulated TMS write pending", action_result: "Simulated TMS result",
+  action_confirmed: "Customer confirmed the action", action_attempt: "TMS write",
+  action_pending: "TMS write pending", action_result: "TMS result",
   ops_handoff: "Handed to ops", ops_takeover: "Operator took over",
   operator_message: "Operator replied", reminder: "Reminder sent",
 };
@@ -40,6 +42,19 @@ let snapshot = null;
 let messageKey = "";
 
 function showFeedback(text = "") { feedback.textContent = text; }
+
+function showDemoMode(mode = active?.mode ?? modePicker.value) {
+  find("demo-notice").textContent = mode === "sandbox"
+    ? "This demo uses test shipments in the organizer’s TMS sandbox. Use sample customer details."
+    : "This demo uses test shipments and simulated TMS responses.";
+}
+
+function syncModePicker() {
+  const simulationSelected = modePicker.value === "simulation";
+  outageOption.hidden = !simulationSelected;
+  start.elements.failWrites.disabled = !simulationSelected;
+  if (!active) showDemoMode();
+}
 
 async function api(path, { body, token } = {}) {
   const headers = {};
@@ -84,14 +99,17 @@ function renderChat(data) {
 }
 
 function renderOps(data) {
-  find("ops-state").textContent = data.owner === "operator" ? "Human takeover active" : "Automation owns this chat";
+  const sandbox = data.mode === "sandbox";
+  const owner = data.owner === "operator" ? "Human takeover active" : "Automation owns this chat";
+  find("ops-state").textContent = sandbox ? `${owner} · Sandbox shipment ${data.awb}` : owner;
   const last = data.actions.at(-1);
   const summary = find("action-summary");
   if (last) {
-    const state = { accepted: "accepted in simulation", rejected: "rejected in simulation", pending: "pending in simulation" }[last.status];
-    summary.textContent = `${actions[last.action]} · ${state}`;
+    const transport = sandbox ? "organizer sandbox" : "simulation";
+    summary.textContent = `${actions[last.action]} · ${last.status} in ${transport}`;
   } else {
-    summary.textContent = "A booking appears here after the simulated TMS accepts it.";
+    summary.textContent = sandbox ? "A booking appears here after the organizer’s sandbox accepts it."
+      : "A booking appears here after the simulated TMS accepts it.";
   }
   const rows = [...data.timeline].reverse().map((event) => {
     const row = element("li");
@@ -117,6 +135,7 @@ async function refresh() {
       : await api(path, { token: active.customerToken });
     if (requestedAt !== version) return;
     snapshot = data;
+    if (!liveCustomer) showDemoMode(data.mode ?? "simulation");
     renderChat(data);
     if (active.operatorToken) renderOps(data);
     updateControls();
@@ -156,13 +175,18 @@ start.addEventListener("submit", (event) => {
   act(async () => {
     const form = new FormData(start);
     const reason = form.get("reason"), language = form.get("language");
-    const result = await api("/api/demo/conversations", { body: { reason, language, failWrites: form.has("failWrites") } });
+    const result = await api("/api/demo/conversations", {
+      body: { reason, language, mode: form.get("mode"), failWrites: form.has("failWrites") },
+    });
     const session = { ...result, language };
     sessionStorage.setItem("dellivery-demo", JSON.stringify(session));
     setActive(session);
+    showDemoMode(session.mode);
     await refresh();
   });
 });
+modePicker.addEventListener("change", syncModePicker);
+syncModePicker();
 
 for (const [form, suffix] of [[customerForm, "messages"], [operatorForm, "operator-message"]]) {
   form.addEventListener("submit", (event) => {
@@ -202,7 +226,14 @@ find("quick-actions").addEventListener("click", (event) => {
 try {
   const prior = customerOnly ? { id: query.get("chat"), customerToken: liveCustomer ? location.hash.slice(1) : undefined }
     : JSON.parse(sessionStorage.getItem("dellivery-demo") || "null");
-  if (prior?.id) { setActive(prior); refresh().catch((error) => showFeedback(error.message)); }
+  if (prior?.id) {
+    if (!customerOnly && prior.mode) {
+      modePicker.value = prior.mode;
+      syncModePicker();
+    }
+    setActive(prior);
+    refresh().catch((error) => showFeedback(error.message));
+  }
 } catch {}
 setInterval(() => {
   if (!document.hidden && !busy) refresh().catch((error) => showFeedback(error.message));

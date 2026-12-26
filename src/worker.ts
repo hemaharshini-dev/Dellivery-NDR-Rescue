@@ -14,6 +14,7 @@ interface Env {
   DB: D1Database;
   AI: ModelBinding;
   TMS_API_KEY: string;
+  DEMO_TMS_API_KEY?: string;
   PHASE3_TEST_TOKEN?: string;
   OPS_TOKEN?: string;
   ENABLE_EVAL?: string;
@@ -26,7 +27,9 @@ export default {
     if (request.method === "GET" && path === "/health") {
       return Response.json({ status: "ok", phase: "conversations" });
     }
-    if (path.startsWith("/api/demo/")) return handleDemo(request, env.DB);
+    if (path.startsWith("/api/demo/")) {
+      return handleDemo(request, env.DB, env.DEMO_TMS_API_KEY === env.TMS_API_KEY ? undefined : env.DEMO_TMS_API_KEY);
+    }
     if (path.startsWith("/api/customer/")) return handleCustomerChat(request, env.DB, env.TMS_API_KEY, env.OPS_TOKEN, env.AI);
     if (path.startsWith("/api/ops/")) return handleOps(request, env.DB, env.TMS_API_KEY, env.OPS_TOKEN);
     if (path.startsWith("/api/eval/")) return handleEvaluator(request, env);

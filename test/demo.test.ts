@@ -4,7 +4,7 @@ import { handleDemo } from "../src/demo.ts";
 import { bookingWindow } from "../src/customer-input.ts";
 import { createDatabase } from "./database.ts";
 
-function setup() {
+function setup(sandboxKey?: string) {
   const { db, sqlite } = createDatabase();
   async function request(path: string, body?: object, token?: string) {
     return handleDemo(new Request("https://demo.example/api/demo/" + path, {
@@ -14,7 +14,7 @@ function setup() {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body && JSON.stringify(body),
-    }), db);
+    }), db, sandboxKey);
   }
   async function start(failWrites = false) {
     const response = await request("conversations", {
@@ -61,5 +61,68 @@ test("operator access is per demo, takeover suppresses the bot, and STOP blocks 
   assert.equal(chat.messages.at(-1).sender, "operator");
   await request(`${first.path}/messages`, { text: "STOP" });
   assert.equal((await request(`${first.path}/operator-message`, { text: "Following up." }, first.token)).status, 409);
+  sqlite.close();
+});
+
+test("sandbox demo creates a test shipment and books it once after customer confirmation", async (testContext) => {
+  const { request, sqlite } = setup("sandbox-demo-key");
+  const day = bookingWindow(Date.now()).find(({ sunday }) => !sunday)!;
+  const calls: string[] = [];
+  testContext.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
+    const url = new URL(input);
+    const headers = new Headers(init.headers);
+    assert.equal(url.hostname, "d2fx6o52qv8n2b.cloudfront.net");
+    assert.equal(headers.get("Authorization"), "Bearer sandbox-demo-key");
+    calls.push(url.pathname);
+    if (url.pathname === "/v1/sandbox/ndr") {
+      assert.equal(init.method, "POST");
+      assert.ok(headers.get("Idempotency-Key"));
+      assert.deepEqual(JSON.parse(String(init.body)), {
+        reason_code: "FUTURE_DELIVERY_REQUESTED", language: "ta", customer_name: "Demo Test",
+      });
+      return Response.json({ awb: "SANDBOX-42" }, { status: 201 });
+    }
+    if (url.pathname === "/v1/ndr") {
+      assert.equal(url.searchParams.get("awb"), "SANDBOX-42");
+      return Response.json({ data: [{
+        awb: "SANDBOX-42", ndr_id: "sandbox-test-42", brand: "Demo", reason_code: "FUTURE_DELIVERY_REQUESTED",
+        attempted_at: new Date().toISOString(), customer: { preferred_language: "en" }, address: { city: "Pune" },
+      }], next_page: null });
+    }
+    assert.equal(url.pathname, "/v1/shipments/SANDBOX-42/reattempt");
+    assert.equal(init.method, "POST");
+    assert.deepEqual(JSON.parse(String(init.body)), {
+      date: day.date, slot: "afternoon", note: "Customer confirmed in delivery chat",
+    });
+    assert.ok(headers.get("Idempotency-Key"));
+    return Response.json({ status: "REATTEMPT_SCHEDULED" });
+  });
+  const opened = await request("conversations", { reason: "FUTURE_DELIVERY_REQUESTED", language: "ta", mode: "sandbox", failWrites: true });
+  assert.equal(opened.status, 201);
+  const { id, operatorToken, mode } = await opened.json();
+  assert.equal(mode, "sandbox");
+  const path = `conversations/${id}`;
+  const initial = await (await request(path)).json();
+  assert.match(initial.messages[0].text, /[\u0B80-\u0BFF]/u);
+  assert.equal(initial.failWrites, false);
+  await request(`${path}/messages`, { text: `${day.date} மதியம் அனுப்புங்கள்.` });
+  assert.deepEqual(calls, ["/v1/sandbox/ndr", "/v1/ndr"]);
+  const confirmed = await (await request(`${path}/messages`, { text: "ஆம், சரி" })).json();
+  assert.match(confirmed.messages[0].text, /பதிவு செய்யப்பட்டது/u);
+  await request(`${path}/messages`, { text: "ஆம், சரி" });
+  assert.deepEqual(calls, ["/v1/sandbox/ndr", "/v1/ndr", "/v1/shipments/SANDBOX-42/reattempt"]);
+  const ops = await (await request(`${path}/ops`, undefined, operatorToken)).json();
+  assert.equal(ops.mode, "sandbox");
+  assert.equal(ops.awb, "SANDBOX-42");
+  assert.deepEqual(ops.actions, [{ action: "reattempt", status: "accepted" }]);
+  sqlite.close();
+});
+
+test("an unavailable sandbox cannot silently start a simulation", async () => {
+  const { request, sqlite } = setup();
+  const result = await request("conversations", { reason: "FUTURE_DELIVERY_REQUESTED", mode: "sandbox" });
+  assert.equal(result.status, 503);
+  assert.match((await result.json()).error, /select Simulated TMS/i);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM demo_sessions").get()?.count, 0);
   sqlite.close();
 });

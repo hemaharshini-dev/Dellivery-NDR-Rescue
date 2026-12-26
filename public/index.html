@@ -23,8 +23,14 @@
       <h1 id="title">Failed delivery rescue</h1>
       <p>Play the customer, confirm a delivery action, and inspect what the operator sees.</p>
     </section>
-    <aside class="notice">This demo uses test shipments and simulated TMS responses.</aside>
+    <aside class="notice" id="demo-notice">This demo uses test shipments in the organizer’s TMS sandbox. Use sample customer details.</aside>
     <form id="start-form" class="setup">
+      <label>TMS mode
+        <select name="mode">
+          <option value="sandbox">Organizer sandbox</option>
+          <option value="simulation">Simulated TMS</option>
+        </select>
+      </label>
       <label>Delivery scenario
         <select name="reason" id="reason">
           <option value="FUTURE_DELIVERY_REQUESTED">Reschedule a delivery</option>
@@ -42,7 +48,7 @@
           <option value="ta">தமிழ்</option>
         </select>
       </label>
-      <label class="check"><input type="checkbox" name="failWrites"> Simulate a TMS outage</label>
+      <label class="check" id="outage-option" hidden><input type="checkbox" name="failWrites" disabled> Simulate a TMS outage</label>
       <button class="primary" type="submit">Start demo</button>
     </form>
     <p id="feedback" class="feedback" role="status"></p>
@@ -70,7 +76,7 @@
           <div><h2 id="ops-title">Ops view</h2><span id="ops-state" class="muted">No active demo</span></div>
           <button type="button" id="takeover" class="takeover" disabled>Take over</button>
         </div>
-        <div id="action-summary" class="action-summary">A booking appears here after the simulated TMS accepts it.</div>
+        <div id="action-summary" class="action-summary">A booking appears here after the TMS accepts it.</div>
         <div class="timeline-wrap">
           <h3>Shipment timeline</h3>
           <ol id="timeline" class="timeline"><li class="empty">Conversation events appear here.</li></ol>

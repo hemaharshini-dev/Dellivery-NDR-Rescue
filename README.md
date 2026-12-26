@@ -13,7 +13,7 @@ TMS sandbox: https://d2fx6o52qv8n2b.cloudfront.net (docs at /). Create a key wit
 
 ## Run the app and tests
 
-Use Node.js 22 and npm. The browser demo runs with an isolated simulated TMS and does not need a sandbox key.
+Use Node.js 22 and npm. Select **Simulated TMS** in the browser to run the demo locally without a sandbox key.
 
 ```sh
 npm ci
@@ -26,12 +26,14 @@ npx wrangler dev --var ENABLE_EVAL:false
 
 Use a Cloudflare Worker with the D1 and Workers AI bindings in `wrangler.jsonc`. To deploy to a different Cloudflare account, set the D1 database ID in that file. Store `TMS_API_KEY` for scheduled intake, `OPS_TOKEN` for the live operator console, and `EVAL_SESSION_KEY` for grader sessions as Worker secrets. `EVAL_SESSION_KEY` is a base64-encoded random 32-byte encryption key. Keep the same value across deployments so existing grader conversations can continue.
 
+To enable **Organizer sandbox** in the public demo, create a separate organizer tenant and store its key as the `DEMO_TMS_API_KEY` Worker secret. The demo rejects reuse of `TMS_API_KEY`.
+
 ```sh
 npx wrangler d1 migrations apply dellivery-ndr-rescue --remote
 npm run deploy
 ```
 
-The [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) uses test shipments and simulated TMS responses. The [live ops console](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) uses protected access and shows the stored organizer sandbox data.
+The [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) defaults to **Organizer sandbox**. Each chat in that mode creates a fresh test shipment in a dedicated tenant and sends confirmed actions to that sandbox. Select **Simulated TMS** to try the flow without contacting the sandbox or to exercise an outage. The protected [live ops console](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) shows the scheduled tenant’s records.
 
 In live ops, open a conversation and select **Copy private chat link**. The recipient can use that link to post to the sandbox conversation. Share links only with the intended customer or evaluator. The app does not send the links automatically. Rotating the operator credential revokes previously issued customer links.
 

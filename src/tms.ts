@@ -70,6 +70,14 @@ export class TmsClient {
     return page.data.find((event) => event.awb === awb && event.ndr_id);
   }
 
+  async createTestNdr(reason: string, language: string, idempotencyKey: string): Promise<{ awb: string }> {
+    return this.request("/v1/sandbox/ndr", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({ reason_code: reason, language, customer_name: "Demo Test" }),
+    });
+  }
+
   async shipment(awb: string): Promise<Shipment> {
     return this.request<Shipment>(`/v1/shipments/${encodeURIComponent(awb)}`);
   }
