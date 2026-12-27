@@ -42,6 +42,20 @@ interface ActiveConversation extends Intake {
 
 interface Reply { text: string }
 
+export function bookingPicker(
+  state: { status: string; owner: string; draft: string | null },
+  offerInitially: boolean,
+  now = Date.now(),
+) {
+  if (state.status !== "open" || state.owner !== "agent") return null;
+  const draft: Draft | null = state.draft ? JSON.parse(state.draft) : null;
+  const schedule = draft?.kind === "reattempt" ? draft : undefined;
+  if (!schedule && (draft || !offerInitially)) return null;
+  const dates = bookingWindow(now).filter(({ sunday }) => !sunday).map(({ date }) => date);
+  return { dates, date: schedule?.date && dates.includes(schedule.date) ? schedule.date : null,
+    slot: schedule?.slot ?? null, proposed: Boolean(schedule?.confirmation) };
+}
+
 const selectConversation = `
   SELECT c.*, n.awb, n.customer_key, n.city, n.reason_code, n.preferred_language, n.owner, p.settings AS policy,
     EXISTS(SELECT 1 FROM customer_opt_outs o WHERE o.tenant = c.tenant AND o.customer_key = n.customer_key) AS opted_out

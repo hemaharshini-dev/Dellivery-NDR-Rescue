@@ -3,7 +3,7 @@
 ## Three-minute demo
 
 1. Open the [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) and select **App guide** for the short tour. Choose **Reschedule a delivery** and click **Start demo**. The default creates a fresh test shipment in the organizer sandbox, with no saved language preference.
-2. Click **Send sample slot**. Read the proposed date and slot, then click **Confirm and send**. Use **View demo result** to show the saved date, slot, and TMS result in **Demo Ops** beside the chat. Select **Include messages** to see chat events alongside the milestones.
+2. Choose a **Delivery date** and **Delivery slot**, then click **Send slot choice**. You can also type a reply. **Slot choice sent** stays disabled while the selection matches the proposal. Change the date or slot to send a correction. Review the latest proposal, then click **Confirm and send**. Use **View demo result** to show the saved date, slot, and result in **Demo Ops**. Select **Include messages** to see chat events alongside the milestones.
 3. Open **Demo settings**, select **Simulated TMS**, enable **Simulate a TMS outage**, and start a new demo. Repeat the same steps to show what a pending write looks like. The assistant reports a booking only after TMS acceptance.
 4. Start another demo, open **Open customer view**, and click **Take over** in the original tab. Send an operator reply and show it in the customer view. A customer response during takeover remains in the conversation for ops.
 5. Open [Live Ops](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) and select **Live Ops guide**. Sign in with your private operator key. This queue contains shipments from scheduled sandbox intake. Set **Status** to **Resolved**, click **Apply**, and open an existing booking's AWB to see the confirmation, write attempts, and saved date and slot.
@@ -39,7 +39,7 @@ Expect an English opening with a conversation ID, followed by a Tamil reply. The
 
 ## Scope and first-week measures
 
-The demo exercises a browser chat. Real customer link distribution and physical delivery are outside the demo. The live queue shows stored sandbox records. The sandbox booking status confirms a scheduled re-attempt, and the rescue metric needs a later TMS delivery event. Confirmed rescue rate is unavailable for the current sandbox cohort.
+The scheduled Worker posts the opening in the private web chat. An operator opens a scheduled case in **Live Ops**, selects **Copy private chat link**, and shares it manually. Posting the opening, delivering the link, and the customer reading it are separate events. TMS acceptance schedules a re-attempt. The courier performs the delivery, and a later TMS outcome is needed to calculate rescue rate and cost. Both metrics are unavailable for the current sandbox cohort.
 
 | Measure | What to count |
 | --- | --- |

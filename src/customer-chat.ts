@@ -1,4 +1,5 @@
-import { ConversationBusy, customerMessage } from "./conversations.ts";
+import { brandPolicy } from "./brand-policy.ts";
+import { bookingPicker, ConversationBusy, customerMessage } from "./conversations.ts";
 import type { D1Database } from "./db.ts";
 import type { ModelBinding } from "./inference.ts";
 import { createTmsClient, tenantForKey } from "./intake.ts";
@@ -32,15 +33,22 @@ export async function handleCustomerChat(
   if (!await crypto.subtle.verify("HMAC", await linkKey(credential), signature, linkClaim(tenant, id))) {
     return json({ error: "Conversation unavailable." }, 404);
   }
-  const state = await db.prepare(`SELECT c.status, n.owner,
+  const state = await db.prepare(`SELECT c.status, c.language, c.draft, n.owner, n.reason_code, p.settings AS policy,
     EXISTS (SELECT 1 FROM customer_opt_outs o WHERE o.tenant = n.tenant AND o.customer_key = n.customer_key) AS opted_out
     FROM conversations c JOIN ndrs n ON n.tenant = c.tenant AND n.ndr_id = c.ndr_id
-    WHERE c.id = ? AND c.tenant = ?`).bind(id, tenant).first<{ status: string; owner: string; opted_out: number }>();
+    LEFT JOIN brand_policies p ON p.tenant = n.tenant AND p.brand = lower(trim(n.brand))
+    WHERE c.id = ? AND c.tenant = ?`).bind(id, tenant).first<{
+      status: string; language: string; draft: string | null; owner: string; reason_code: string; policy: string | null; opted_out: number;
+    }>();
   if (!state) return json({ error: "Conversation unavailable." }, 404);
   if (request.method === "GET" && !messagesPath) {
     const { results } = await db.prepare(`SELECT id, sender, text, at FROM messages
       WHERE conversation_id = ? ORDER BY at DESC, rowid DESC LIMIT 120`).bind(id).all();
-    return json({ messages: results.reverse(), owner: state.owner, status: state.opted_out ? "opted_out" : state.status });
+    const canReschedule = !state.opted_out && brandPolicy(state.policy).actions.includes("reattempt");
+    return json({ messages: results.reverse(), owner: state.owner, language: state.language,
+      status: state.opted_out ? "opted_out" : state.status,
+      bookingPicker: canReschedule ? bookingPicker(state,
+        ["FUTURE_DELIVERY_REQUESTED", "CUSTOMER_NOT_REACHABLE"].includes(state.reason_code)) : null });
   }
   if (request.method === "POST" && messagesPath) {
     const input = await request.json().catch(() => null) as { text?: unknown } | null;

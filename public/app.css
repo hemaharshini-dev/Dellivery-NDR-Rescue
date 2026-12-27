@@ -142,6 +142,14 @@ button:disabled { cursor: default; color: #657386; background: #f2f5f8; border-c
 .quick-actions button:first-child:not(:disabled) { background: #e7f5f1; border-color: #b5d9d0; color: var(--accent-dark); }
 .quick-actions button:first-child:not(:disabled):hover { background: #d6eee7; }
 .chat-guide .small-link { margin-top: 6px; }
+.booking-picker { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; padding: 12px 15px 0; }
+.booking-picker label { display: grid; min-width: 0; gap: 4px; color: var(--muted); font-size: .79rem; font-weight: 650; }
+.booking-picker select { width: 100%; min-width: 0; padding-inline: 8px; }
+.booking-picker button { min-height: 42px; white-space: normal; }
+@media (max-width: 520px) {
+  .booking-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .booking-picker button { grid-column: 1 / -1; justify-self: start; }
+}
 .composer { display: flex; align-items: stretch; gap: 8px; padding: 13px 15px; margin-top: auto; }
 .composer input { flex: 1 1 auto; min-width: 0; }
 .composer button { min-width: 64px; }

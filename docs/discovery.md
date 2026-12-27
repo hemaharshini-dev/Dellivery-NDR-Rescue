@@ -15,7 +15,7 @@ About 18% of cash-on-delivery shipments fail on the first attempt and trigger a 
 
 Poll open NDRs and start a reason-specific conversation in a WhatsApp-style web chat. Support English, Hindi, Hinglish, and Tamil. Collect and repeat the proposed action, then write it to the TMS once the customer confirms. Validate address serviceability and re-attempt slots before writing. The TMS sends prepaid links. For silence, remind once after 30 minutes and hand off after another 30 minutes. Honor `STOP` across shipments for the same customer, end abusive exchanges politely, and avoid promises of refunds, discounts, or free delivery.
 
-Give operators a filterable queue, conversation history, shipment timeline, and manual takeover. The app books the re-attempt and records the TMS result. The courier performs it. Operators can share a private sandbox chat link. Automatic link distribution, live WhatsApp, payment processing, and live outbound voice are outside the deployed scope.
+Give operators a filterable queue, conversation history, shipment timeline, and manual takeover. Polling posts the opening automatically. Operators share the private sandbox chat link manually. The app records confirmed re-attempt bookings and the courier performs them. Automated link delivery needs verified recipient and channel information. Live WhatsApp, payment processing, and outbound voice are outside the pilot scope.
 
 The public demo uses a dedicated test tenant. Live Ops shows shipments from scheduled intake, and the grader uses the tenant associated with its supplied key. The guided demo and Live Ops tour let reviewers explore each workflow separately.
 
@@ -36,7 +36,7 @@ The public demo uses a dedicated test tenant. Live Ops shows shipments from sche
 | --- | --- |
 | Delayed or missed events | Poll all pages on a schedule, deduplicate intake, and measure first-message latency under the 30-request-per-minute TMS limit. |
 | Duplicate booking after an ambiguous response | Save a stable idempotency key before writing. Test a successful reschedule whose response is lost, then verify one effective booking. |
-| Wrong shipment action or invalid address | Require customer confirmation, validate the IST slot or serviceable pincode, and record the TMS result before reporting success. |
+| Wrong shipment action or invalid address | Offer eligible IST dates and slots in the picker, validate the resulting action or pincode, require customer confirmation, and record the TMS result before reporting success. |
 | Privacy or unwanted outreach | Keep identifying data out of model requests and logs, enforce opt-out across a customer's shipments, and stop automation on operator takeover. |
 | Model quality or free-tier limits | Test all four languages using masked examples. Record response quality, token usage, and latency. Use localized replies for common steps and route uncertain conversations to ops. |
 | Incomplete outcome data | Verify TMS shipment status and timeline in Phase 1. Keep the confirmed rescue metric unavailable if the sandbox cannot provide delivery outcomes. |

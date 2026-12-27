@@ -120,11 +120,14 @@ test("only a private link for the selected sandbox conversation opens its custom
   }
   assert.equal((await chat(id!)).status, 404);
   assert.equal((await chat(other!, proof)).status, 404);
-  assert.equal((await chat(id!, proof)).status, 200);
+  const open = await chat(id!, proof);
+  assert.equal(open.status, 200);
+  assert.ok((await open.json()).bookingPicker.dates.length);
   await request(`${path}/takeover`, {});
   await request(`${path}/operator-message`, { text: "An operator is here." });
   assert.equal((await chat(id!, proof, "Thanks for helping.")).status, 200);
   const snapshot = await (await chat(id!, proof)).json();
+  assert.equal(snapshot.bookingPicker, null);
   assert.deepEqual(snapshot.messages.slice(-2).map((message: { sender: string }) => message.sender), ["operator", "customer"]);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM actions").get()?.count, 0);
   sqlite.close();

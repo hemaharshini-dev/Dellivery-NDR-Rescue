@@ -5,6 +5,9 @@ export interface AddressDraft { line1?: string; landmark?: string; city?: string
 
 const dayMs = 86_400_000;
 const indiaOffsetMs = 19_800_000;
+const monthNames = "january february march april may june july august september october november december".split(" ");
+const monthPattern = monthNames.map((month) => month.length === 3 ? month : `${month.slice(0, 3)}(?:${month.slice(3)})?`).join("|");
+const namedDatePattern = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${monthPattern})\\.?\\s+(\\d{4})\\b`, "u");
 
 const signals: Record<Intent, RegExp> = {
   close: /\b(?:idiots?|useless|pagal|bekaar|dimaag mat khao|stop wasting my time|fuck|shut up|go to hell)\b|बेकार|परेशान मत|பயனற்ற|தொல்லை/u,
@@ -58,7 +61,12 @@ export function scheduleFields(text: string, now: number): { date?: string; slot
   const request = input.replace(/\b(?:last night|yesterday night)\b|बीती रात|पिछली रात|நேற்று இரவு/gu, "");
   const unsupportedTime = /\b(?:night|nighttime|tonight|midnight|overnight|raat|after dark)\b|रात|रात्रि|आधी रात|இரவு|நள்ளிரவு/u.test(request)
     || /\b\d{1,2}:\d{2}\b|\b\d{1,2}(?:[.:]\d{2})?\s*(?:[ap]\s*\.?\s*m\b|hours?\b|hrs?\b|h\b|बजे|மணி)/u.test(request);
-  const explicit = input.match(/\b\d{4}-\d{2}-\d{2}\b/u)?.[0];
+  const dayFirst = input.match(/\b(\d{1,2})([/-])(\d{1,2})\2(\d{4})\b/u);
+  const namedDate = input.match(namedDatePattern);
+  const namedMonth = namedDate ? monthNames.findIndex((month) => month.startsWith(namedDate[2])) + 1 : 0;
+  const explicit = input.match(/\b\d{4}-\d{2}-\d{2}\b/u)?.[0]
+    ?? (dayFirst ? `${dayFirst[4]}-${dayFirst[3].padStart(2, "0")}-${dayFirst[1].padStart(2, "0")}` : undefined)
+    ?? (namedDate ? `${namedDate[3]}-${String(namedMonth).padStart(2, "0")}-${namedDate[1].padStart(2, "0")}` : undefined);
   const days = bookingWindow(now);
   const offset = /day after tomorrow|\b(?:parso|parson)\b|परसों|परसो|நாளை மறுநாள்|நாளை மறு நாள்/u.test(input) ? 2
     : /\btomorrow\b|\bkal\b|कल|நாளை/u.test(input) ? 1

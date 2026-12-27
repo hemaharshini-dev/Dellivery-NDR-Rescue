@@ -4,7 +4,7 @@ Dellivery NDR Rescue helps customers resolve failed deliveries through a multili
 
 ## Try the hosted app
 
-- Open the [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) and select **App guide** for a short tour. Choose a scenario, send a suggested reply, then review and confirm the proposed action. **View demo result** opens **Demo Ops** beside that chat. Each organizer sandbox demo starts with its own test shipment.
+- Open the [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) and select **App guide** for a short tour. In **Reschedule a delivery**, choose a date and slot or type a reply. **Send slot choice** prepares a proposal for review. **Confirm and send** requests the TMS write. **View demo result** opens **Demo Ops** beside that chat. Each organizer sandbox demo starts with its own test shipment.
 - Open [Live Ops](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) and select **Live Ops guide**. The protected queue shows shipments from scheduled sandbox intake. Use **Resolved → Apply**, then open an AWB to see the booking date, slot, and result.
 - **Demo settings** contains the simulator, outage rehearsal, and saved language preference. The demo defaults to **No saved preference** and adapts to the customer's replies.
 
@@ -44,7 +44,9 @@ The hosted demo defaults to **Organizer sandbox**. The dedicated demo tenant rec
 
 The demo, grader, and private customer chats can use Gemma through Workers AI when intent rules miss or disagree. The model sees the conversation stage, known delivery labels, and a masked version of the current reply built from an allowlisted vocabulary. Likely contact or address details keep that turn in the app. Gemma can suggest an intent and a named slot. The app keeps previously collected details, asks for missing information, validates dates and PINs, and requires customer confirmation before writing to the TMS.
 
-In live ops, open a conversation and select **Copy private chat link**. The recipient can use that link to post to the sandbox conversation. Share links only with the intended customer or evaluator. The app does not send the links automatically. Rotating the operator credential revokes previously issued customer links.
+The scheduled Worker polls the TMS and posts the opening in the chat. In **Live Ops**, open a conversation and select **Copy private chat link**, then share it with the intended customer or evaluator. Link sharing is manual in this pilot. The outreach metric measures when the app posts the opening. Customer receipt would be measured when a production channel is connected. Rotating the operator credential revokes previously issued customer links.
+
+The picker uses the TMS booking rules in IST. It offers today through three days ahead, excluding Sunday, with morning, afternoon, and evening slots. Once a proposal matches the selection, **Slot choice sent** is disabled until the customer changes the date or slot.
 
 The confirmed rescue rate covers cases with a TMS-confirmed terminal delivery or return after an accepted action. The metric stays unavailable until at least one terminal outcome is observed.
 
@@ -53,6 +55,8 @@ The confirmed rescue rate covers cases with a TMS-confirmed terminal delivery or
 In live ops, expand **Brand settings**, enter the shipment’s brand, and load its settings. Operators can set the chat tone, supported languages, and allowed delivery actions. The first enabled language in the list is the fallback. Requests for a disabled action go to ops, and STOP applies to every brand. Brands without settings use the existing neutral behavior. Settings are scoped to the scheduled sandbox tenant.
 
 ## Offline evaluation
+
+`npm test` covers 41 cases, including date formats, English, Hindi, Hinglish, and Tamil, corrections to draft dates and slots, and verification that proposals produce zero writes until confirmation.
 
 `npm run eval` replays all 300 organizer conversations against the agent with an in-memory database and a simulated TMS. It uses a fixed IST date for relative-date cases, models pincode serviceability from the fixture rules, and keeps cloud AI disabled. It reports outcome accuracy by language and action, with case IDs for mismatches. The current result is **300/300** on these supplied fixtures.
 

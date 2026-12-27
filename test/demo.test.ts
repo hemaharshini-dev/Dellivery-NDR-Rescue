@@ -39,6 +39,7 @@ test("hosted demo confirms a simulated booking and demonstrates a separate pendi
     const ops = await request(`${path}/ops`, undefined, token);
     const view = await ops.json();
     assert.equal(view.status, fail ? "pending" : "closed");
+    assert.equal(view.bookingPicker, null);
     assert.equal(view.actions.length, 1);
     assert.equal(view.actions[0].status, fail ? "pending" : "accepted");
   }
@@ -138,12 +139,14 @@ test("guided demos can start without a saved preference and reveal confirmation 
   const opened = await (await request(path)).json();
   assert.match(opened.messages[0].text, /Reply in English/);
   assert.equal(opened.awaitingConfirmation, false);
+  const dates = bookingWindow(Date.now()).filter(({ sunday }) => !sunday).map(({ date }) => date);
+  assert.deepEqual(opened.bookingPicker, { dates, date: null, slot: null, proposed: false });
   await request(`${path}/messages`, { text: "தமிழ்" });
-  const day = bookingWindow(Date.now()).find(({ sunday }) => !sunday)!;
-  await request(`${path}/messages`, { text: `${day.date} மதியம் அனுப்புங்கள்.` });
+  await request(`${path}/messages`, { text: `${dates[0]} மதியம் அனுப்புங்கள்.` });
   const proposed = await (await request(path)).json();
   assert.equal(proposed.language, "ta");
   assert.equal(proposed.awaitingConfirmation, true);
+  assert.deepEqual(proposed.bookingPicker, { dates, date: dates[0], slot: "afternoon", proposed: true });
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM actions").get()?.count, 0);
   sqlite.close();
 });

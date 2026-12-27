@@ -7,7 +7,7 @@ const guides = {
     },
     {
       title: "Play the customer",
-      text: "Click Send sample slot, or type your own reply. Review the date and slot the assistant repeats, then click Confirm and send.",
+      text: "Choose a delivery date and slot, then click Send slot choice. You can also type a reply. Review the proposed date and slot before clicking Confirm and send.",
       targets: ["#chat-title"],
     },
     {

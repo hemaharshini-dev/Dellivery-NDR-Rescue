@@ -10,6 +10,7 @@ const start = find("start-form");
 const startLabel = find("start-label");
 const startButton = start.querySelector("button[type=submit]");
 const customerForm = find("customer-form");
+const slotPicker = find("booking-picker");
 const operatorForm = find("operator-form");
 const takeover = find("takeover");
 const messagesView = find("messages");
@@ -41,6 +42,16 @@ const copy = {
     prepaid: "பணம் செலுத்தும் இணைப்பு வேண்டும்.", return: "இந்தப் பார்சலை நான் ஆர்டர் செய்யவில்லை. திருப்பி அனுப்புங்கள்.",
   },
 };
+const bookingCopy = {
+  en: { locale: "en-IN", date: "Delivery date", slot: "Delivery slot", send: "Send slot choice", sent: "Slot choice sent",
+    slots: { morning: "Morning", afternoon: "Afternoon", evening: "Evening" } },
+  hi: { locale: "hi-IN", date: "डिलीवरी की तारीख", slot: "डिलीवरी का समय", send: "चुना समय भेजें", sent: "चुना समय भेज दिया",
+    slots: { morning: "सुबह", afternoon: "दोपहर", evening: "शाम" } },
+  hinglish: { locale: "en-IN", date: "Delivery date", slot: "Delivery ka samay", send: "Chuna slot bhejein", sent: "Slot bhej diya",
+    slots: { morning: "Subah", afternoon: "Dopahar", evening: "Shaam" } },
+  ta: { locale: "ta-IN", date: "விநியோகத் தேதி", slot: "விநியோக நேரம்", send: "நேரத்தை அனுப்பவும்", sent: "நேரம் அனுப்பப்பட்டது",
+    slots: { morning: "காலை", afternoon: "மதியம்", evening: "மாலை" } },
+};
 const indiaTime = new Intl.DateTimeFormat("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const timeline = shipmentTimeline(find("timeline"), find("timeline-messages"), (at) => indiaTime.format(new Date(at)));
 let active = null;
@@ -49,6 +60,7 @@ let polling = false;
 let busy = false;
 let snapshot = null;
 let messageKey = "";
+let pickerKey = "";
 
 function showFeedback(text = "") { feedback.textContent = text; }
 
@@ -101,6 +113,10 @@ function nextDemoAction(data) {
   if (data.awaitingConfirmation) {
     return { hint: "Review the details in chat before approving the request.", label: "Confirm and send", text: language.yes };
   }
+  if (data.bookingPicker?.dates.length) {
+    return { hint: "Choose a date and slot below or type your own.", label: "Send sample slot",
+      text: language.slot(data.bookingPicker.dates[0]) };
+  }
   switch (data.reason) {
     case "ADDRESS_ISSUE": {
       const address = data.mode === "sandbox" ? "city: Mumbai, PIN 400021" : "city: Pune, PIN 411001";
@@ -114,7 +130,7 @@ function nextDemoAction(data) {
     case "CUSTOMER_NOT_REACHABLE":
       return { hint: "Send STOP to end delivery chat messages.", label: "Send STOP", text: "STOP" };
     default:
-      return { hint: "Suggest a delivery slot or type a date and slot.", label: "Send sample slot", text: language.slot(nextSlotDate()) };
+      return { hint: "Type a message to continue." };
   }
 }
 
@@ -139,6 +155,38 @@ function updateControls() {
   takeover.disabled = !active?.operatorToken || busy || closed || snapshot.owner === "operator";
   operatorForm.elements.message.placeholder = snapshot?.owner === "operator" ? "Reply as the operator" : "Take over to reply";
   updateGuide();
+  updatePicker();
+}
+
+function updatePicker() {
+  const choices = snapshot?.bookingPicker;
+  slotPicker.hidden = !choices;
+  if (!choices) {
+    pickerKey = "";
+    return;
+  }
+  const { date, slot } = slotPicker.elements;
+  const submit = find("picker-send");
+  const labels = bookingCopy[snapshot.language] ?? bookingCopy.en;
+  const key = JSON.stringify([active.id, snapshot.language, choices]);
+  if (key !== pickerKey) {
+    const dateLabel = new Intl.DateTimeFormat(labels.locale, {
+      weekday: "short", day: "numeric", month: "short", timeZone: "UTC",
+    });
+    find("picker-date-label").textContent = labels.date;
+    find("picker-slot-label").textContent = labels.slot;
+    slotPicker.setAttribute("aria-label", `${labels.date}, ${labels.slot}`);
+    date.replaceChildren(new Option("—", ""), ...choices.dates.map((value) =>
+      new Option(dateLabel.format(new Date(`${value}T00:00:00Z`)), value)));
+    slot.replaceChildren(new Option("—", ""), ...Object.entries(labels.slots).map(([value, label]) => new Option(label, value)));
+    date.value = choices.date ?? "";
+    slot.value = choices.slot ?? "";
+    pickerKey = key;
+  }
+  const matchesProposal = choices.proposed && date.value === choices.date && slot.value === choices.slot;
+  date.disabled = slot.disabled = busy;
+  submit.textContent = matchesProposal ? labels.sent : labels.send;
+  submit.disabled = busy || !date.value || !slot.value || matchesProposal;
 }
 
 function renderChat(data) {
@@ -273,31 +321,40 @@ fallback.addEventListener("click", () => {
 });
 syncModePicker();
 
-for (const [form, suffix] of [[customerForm, "messages"], [operatorForm, "operator-message"]]) {
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const text = form.elements.message.value.trim();
-    if (!active || !text) return;
-    act(async () => {
-      await api(`${chatPath(active.id)}/${suffix}`, {
-        body: { text }, token: form === operatorForm ? active.operatorToken : active.customerToken,
-      });
-      form.reset();
-      await refresh();
+function sendChatMessage(text, form) {
+  if (!active || !text) return;
+  const operator = form === operatorForm;
+  return act(async () => {
+    await api(`${chatPath(active.id)}/${operator ? "operator-message" : "messages"}`, {
+      body: { text }, token: operator ? active.operatorToken : active.customerToken,
     });
+    form?.reset();
+    await refresh();
   });
 }
+
+for (const form of [customerForm, operatorForm]) {
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendChatMessage(form.elements.message.value.trim(), form);
+  });
+}
+
+slotPicker.addEventListener("change", updatePicker);
+slotPicker.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (find("picker-send").disabled) return;
+  const choices = snapshot?.bookingPicker;
+  const { date, slot } = slotPicker.elements;
+  const labels = bookingCopy[snapshot?.language] ?? bookingCopy.en;
+  const selected = labels.slots[slot.value];
+  if (choices?.dates.includes(date.value) && selected) sendChatMessage(`${date.value} ${selected.toLowerCase()}`);
+});
 
 takeover.addEventListener("click", () => act(async () => {
   await api(`/api/demo/conversations/${active.id}/takeover`, { body: {}, token: active.operatorToken });
   await refresh();
 }));
-
-function nextSlotDate() {
-  const today = Math.floor((Date.now() + 19_800_000) / 86_400_000) * 86_400_000;
-  const tomorrow = new Date(today + 86_400_000);
-  return new Date(tomorrow.getTime() + (tomorrow.getUTCDay() === 0 ? 86_400_000 : 0)).toISOString().slice(0, 10);
-}
 
 function sendGuidedReply(text) {
   if (!text || busy || customerForm.elements.message.disabled) return;

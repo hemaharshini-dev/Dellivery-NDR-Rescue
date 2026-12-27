@@ -87,6 +87,45 @@ test("the fallback menu accepts its own option wording without writing to the TM
   sqlite.close();
 });
 
+test("reads day-first dates and applies the same booking rules as ISO dates", async () => {
+  const { db, sqlite, client, writes, add } = setup();
+  const chat = await add("CUSTOMER_NOT_REACHABLE", "en");
+  assert.ok(chat);
+  const saturday = Date.parse("2026-12-26T09:00:00+05:30");
+  const send = (text: string) => customerMessage(db, client, undefined, tenant, chat.id, text, saturday);
+  assert.equal((await send("27/12/2026 evening"))?.[0].text, messagesFor("en").badDate);
+  assert.equal((await send("31/02/2026 evening"))?.[0].text, messagesFor("en").badDate);
+  assert.equal((await send("28/12/2026 evening"))?.[0].text, "Please confirm: 2026-12-28, evening.");
+  assert.equal((await send("29-12-2026 morning"))?.[0].text, "Please confirm: 2026-12-29, morning.");
+  assert.deepEqual(writes, []);
+  sqlite.close();
+});
+
+for (const [language, initial, dateCorrection, slotCorrection, confirm] of [
+  ["en", "2026-12-29 evening", "30th Dec 2026", "Morning instead", "Yes, correct"],
+  ["hi", "२९/१२/२०२६ शाम", "३०-१२-२०२६", "सुबह", "हाँ, सही है"],
+  ["hinglish", "Kal shaam", "30/12/2026", "Subah", "Haan sahi hai"],
+  ["ta", "௨௯/௧௨/௨௦௨௬ மாலை", "நாளை மறுநாள்", "காலை", "ஆம், சரி"],
+] as const) {
+  test(`date and slot corrections preserve the other field in ${language}`, async () => {
+    const { db, sqlite, client, writes, add } = setup();
+    const chat = await add("FUTURE_DELIVERY_REQUESTED", language);
+    assert.ok(chat);
+    const send = (text: string) => customerMessage(db, client, undefined, tenant, chat.id, text, now);
+    const localized = messagesFor(language);
+    assert.equal((await send(initial))?.[0].text, `${localized.confirm} 2026-12-29, ${localized.slots.evening}.`);
+    assert.equal((await send(dateCorrection))?.[0].text, `${localized.confirm} 2026-12-30, ${localized.slots.evening}.`);
+    assert.equal((await send(slotCorrection))?.[0].text, `${localized.confirm} 2026-12-30, ${localized.slots.morning}.`);
+    assert.deepEqual(writes, []);
+    await send(confirm);
+    await send(confirm);
+    assert.deepEqual(writes.map(({ action, payload }) => [action, payload.date, payload.slot]), [
+      ["reattempt", "2026-12-30", "morning"],
+    ]);
+    sqlite.close();
+  });
+}
+
 test("rejects Sunday, dates beyond the window, and unserviceable PINs before writing", async () => {
   const { db, sqlite, client, writes, checkedPins, add } = setup();
   const booking = await add("FUTURE_DELIVERY_REQUESTED", "en");

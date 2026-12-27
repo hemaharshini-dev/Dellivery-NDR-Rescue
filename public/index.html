@@ -87,6 +87,11 @@
           </div>
           <a id="demo-result" class="small-link" href="#ops-panel" hidden>View demo result</a>
         </div>
+        <form id="booking-picker" class="booking-picker" aria-label="Choose a date and slot" hidden>
+          <label><span id="picker-date-label">Delivery date</span><select name="date" required></select></label>
+          <label><span id="picker-slot-label">Delivery slot</span><select name="slot" required></select></label>
+          <button type="submit" id="picker-send">Send slot choice</button>
+        </form>
         <form id="customer-form" class="composer">
           <input aria-label="Customer message" name="message" maxlength="2000" placeholder="Write a message" autocomplete="off" disabled required>
           <button class="primary" type="submit" disabled>Send</button>

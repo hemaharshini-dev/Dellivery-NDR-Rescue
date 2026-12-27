@@ -1,4 +1,4 @@
-import { ConversationBusy, customerMessage, openConversation, sendDueReminders } from "./conversations.ts";
+import { bookingPicker, ConversationBusy, customerMessage, openConversation, sendDueReminders } from "./conversations.ts";
 import { readShipmentActions } from "./actions.ts";
 import type { D1Database } from "./db.ts";
 import { createTmsClient, storeNdr, tenantForKey } from "./intake.ts";
@@ -19,6 +19,7 @@ interface DemoSession {
   status: string;
   language: string;
   awaiting_confirmation: string | null;
+  draft: string | null;
   owner: string;
   reason_code: string;
   operator_digest: string;
@@ -43,7 +44,7 @@ function simulatedTms(failWrites: boolean): TmsClient {
 }
 
 async function demoSession(db: D1Database, id: string): Promise<DemoSession | null> {
-  return db.prepare(`SELECT c.tenant, c.ndr_id, c.status, c.language, json_extract(c.draft, '$.confirmation') AS awaiting_confirmation,
+  return db.prepare(`SELECT c.tenant, c.ndr_id, c.status, c.language, c.draft, json_extract(c.draft, '$.confirmation') AS awaiting_confirmation,
     n.awb, n.owner, n.reason_code,
     d.operator_digest, d.fail_writes, d.sandbox_scope
     FROM conversations c JOIN demo_sessions d ON d.tenant = c.tenant
@@ -101,6 +102,7 @@ async function snapshot(db: D1Database, id: string, state: DemoSession, ops: boo
   ).bind(id).all();
   const summary = { messages, status: state.status, owner: state.owner, failWrites: Boolean(state.fail_writes),
     reason: state.reason_code, language: state.language, awaitingConfirmation: Boolean(state.awaiting_confirmation),
+    bookingPicker: bookingPicker(state, state.reason_code === "FUTURE_DELIVERY_REQUESTED"),
     mode: state.sandbox_scope ? "sandbox" : "simulation" };
   if (!ops) return json(summary);
   const [{ results: timeline }, { results: actions }] = await Promise.all([
