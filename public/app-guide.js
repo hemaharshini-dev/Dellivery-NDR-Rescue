@@ -7,12 +7,12 @@ const guides = {
     },
     {
       title: "Play the customer",
-      text: "Send a suggested reply or type one yourself. When the assistant repeats the proposed action, review it before you choose Confirm and send.",
+      text: "Click Send sample slot, or type your own reply. Review the date and slot the assistant repeats, then click Confirm and send.",
       targets: ["#chat-title"],
     },
     {
-      title: "Check the outcome",
-      text: "Ops view shows the TMS result and the shipment timeline. Include messages adds ordinary chat events to the timeline.",
+      title: "Find your demo result",
+      text: "Click View demo result to find the booking status and timeline in Demo Ops beside the chat. Live Ops in the header opens the separate scheduled shipment queue.",
       targets: ["#ops-title"],
     },
     {
@@ -24,12 +24,12 @@ const guides = {
   ops: [
     {
       title: "Open Live Ops",
-      text: "Sign in with your private operator access key to see failed deliveries from the scheduled sandbox tenant.",
+      text: "Sign in with your private operator access key. Live Ops is the scheduled sandbox queue, separate from shipments you create in the public demo.",
       targets: ["#operator-key", "#queue-title"],
     },
     {
-      title: "Find a shipment",
-      text: "Filter the queue by status or reason, or search by AWB. Select a shipment to read its conversation and timeline.",
+      title: "Find a shipment result",
+      text: "To review a completed booking, set Status to Resolved, click Apply, then select a shipment AWB. Check the booking status, date, and slot above the conversation.",
       targets: ["#queue-title"],
     },
     {

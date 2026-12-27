@@ -3,10 +3,10 @@
 ## Three-minute demo
 
 1. Open the [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/), select **Reschedule a delivery**, and click **Start demo**. The default creates a fresh test shipment in the organizer sandbox.
-2. Click **Send sample slot**. Read the proposed date and slot, then click **Confirm and send**. Use **View result in Ops** to show the saved date, slot, and TMS result. Select **Include messages** to see chat events alongside the milestones.
+2. Click **Send sample slot**. Read the proposed date and slot, then click **Confirm and send**. Use **View demo result** to show the saved date, slot, and TMS result in **Demo Ops** beside the chat. Select **Include messages** to see chat events alongside the milestones.
 3. Open **Demo settings**, select **Simulated TMS**, enable **Simulate a TMS outage**, and start a new demo. Repeat the same steps to show what a pending write looks like. The assistant reports a booking only after TMS acceptance.
 4. Start another demo, open **Open customer view**, and click **Take over** in the original tab. Send an operator reply and show it in the customer view. A customer response during takeover remains in the conversation for ops.
-5. Open [live operations](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) using your private operator credential. The metrics show one sandbox booking. Filter to **Resolved** and open the booking case to show its original confirmation, failed attempts, and accepted retry. Use the simulated demo for the separate customer view. The public grader endpoints use the organizer TMS with the grader's own key.
+5. Open [Live Ops](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) using your private operator credential. This queue contains shipments from scheduled sandbox intake. Set **Status** to **Resolved**, click **Apply**, and open the booking's AWB to see the original confirmation, failed attempts, and accepted retry. The public grader endpoints use the organizer TMS with the grader's own key.
 
 ## If the ops lead asks about a wrong reschedule
 
