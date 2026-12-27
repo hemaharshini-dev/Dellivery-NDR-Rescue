@@ -1,12 +1,21 @@
 # Dellivery NDR Rescue
 
-Dellivery NDR Rescue helps customers resolve failed deliveries through a multilingual web chat. It records confirmed actions in the organizer’s TMS and gives operators a live queue, shipment timeline, and human takeover. See the [walkthrough](docs/walkthrough.md) for the hosted demo and the [build plan](BUILD_PLAN.md) for verification results.
+Dellivery NDR Rescue helps customers resolve failed deliveries through a multilingual web chat. It records confirmed actions in the organizer’s TMS and gives operators a live queue, shipment timeline, and human takeover. See the [walkthrough](docs/walkthrough.md) for the hosted demo, the [architecture](ARCHITECTURE.md) for the system design, and the [build plan](BUILD_PLAN.md) for verification results.
 
 ## Try the hosted app
 
 - Open the [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) and select **App guide** for a short tour. In **Reschedule a delivery**, choose a date and slot or type a reply. **Send slot choice** prepares a proposal for review. **Confirm and send** requests the TMS write. **View demo result** opens **Demo Ops** beside that chat. Each organizer sandbox demo starts with its own test shipment.
 - Open [Live Ops](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) and select **Live Ops guide**. The protected queue shows shipments from scheduled sandbox intake. Use **Resolved → Apply**, then open an AWB to see the booking date, slot, and result.
 - **Demo settings** contains the simulator, outage rehearsal, and saved language preference. The demo defaults to **No saved preference** and adapts to the customer's replies.
+
+## Test access
+
+| Surface | How to access it |
+| --- | --- |
+| Public demo | Open the hosted URL in a fresh browser session. There is no login. Choose **Simulated TMS** for a rehearsal without organizer TMS writes. |
+| Live Ops | Enter the operator access key configured as `OPS_TOKEN`. For hosted review, obtain it privately from the project owner. For local testing, set your own value in `.env`. |
+| Private customer chat | An operator opens a Live Ops conversation, selects **Copy private chat link**, and shares it with the intended recipient. The link grants access to that conversation. |
+| Grader | No operator login. Start the conversation with a key from the organizer sandbox and a test AWB from that same tenant. |
 
 ## Organizer pilot pack
 
@@ -28,6 +37,8 @@ npm run eval
 npx wrangler d1 migrations apply dellivery-ndr-rescue --local
 npx wrangler dev --var ENABLE_EVAL:false
 ```
+
+For optional local credentials, copy [.env.example](.env.example) to `.env` and fill in only the values needed for the workflow you’re testing. The simulator and automated tests work with all four values left blank. Keep local credentials in the ignored `.env` file and configure hosted credentials as Worker secrets.
 
 ## Hosted configuration
 
@@ -54,11 +65,33 @@ The confirmed rescue rate covers cases with a TMS-confirmed terminal delivery or
 
 In live ops, expand **Brand settings**, enter the shipment’s brand, and load its settings. Operators can set the chat tone, supported languages, and allowed delivery actions. The first enabled language in the list is the fallback. Requests for a disabled action go to ops, and STOP applies to every brand. Brands without settings use the existing neutral behavior. Settings are scoped to the scheduled sandbox tenant.
 
+## Feature status
+
+| Area | Status |
+| --- | --- |
+| Discovery and pilot scope | Documented in [pilot discovery](docs/discovery.md). |
+| Scheduled TMS intake and write-back | Implemented. Polling uses pagination and a shared rate limit. Confirmed actions use retries and stable idempotency keys. |
+| Multilingual chat and safety | Implemented in English, Hindi, Hinglish, and Tamil. Includes the slot picker, PIN validation, customer confirmation, reminders, handoff, STOP, and policy responses for refunds and discounts. |
+| Live Ops and brand policies | Implemented. Includes queue filters, shipment history, operator takeover, private chat links, and per-brand tone, languages, and allowed actions. Private links are shared manually. |
+| Rescue rate and cost per rescue | Implemented. Both are currently unavailable for the scheduled sandbox cohort because no completed delivery or return has been observed. |
+| Grader and offline evaluation | Both hosted grader hooks are enabled. The offline harness matched all 300 organizer cases. |
+| Outbound voice | Bonus feature outside the implemented scope. |
+
 ## Offline evaluation
 
 `npm test` covers 41 cases, including date formats, English, Hindi, Hinglish, and Tamil, corrections to draft dates and slots, and verification that proposals produce zero writes until confirmation.
 
 `npm run eval` replays all 300 organizer conversations against the agent with an in-memory database and a simulated TMS. It uses a fixed IST date for relative-date cases, models pincode serviceability from the fixture rules, and keeps cloud AI disabled. It reports outcome accuracy by language and action, with case IDs for mismatches. The current result is **300/300** on these supplied fixtures.
+
+## AI usage log
+
+| Use | What was used and verified |
+| --- | --- |
+| Development | OpenAI Codex assisted with implementation, tests, debugging, documentation, and release verification. |
+| Runtime | `@cf/google/gemma-4-26b-a4b-it` runs through the Workers AI binding in [src/inference.ts](src/inference.ts). It suggests an intent or a named slot using the current chat stage, delivery labels, and masked reply. Application rules handle confirmation and all TMS writes. |
+| Initial model smoke test | The 16-case masked sample matched all expected labels. It had a median response time of about 1.26 seconds and averaged 139 input and 27 output tokens per call. These are measurements from that short sample. |
+| Hosted fallback verification | Unscripted scheduling replies and slot corrections were exercised in the hosted demo, private chat, and grader. The grader and private chat checks stopped before confirmation, with zero TMS actions. |
+| Offline evaluation | The 300-case score was measured with Workers AI disabled. Aggregate production model usage has not been measured. |
 
 ## Grader endpoints
 

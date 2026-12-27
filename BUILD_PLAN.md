@@ -120,6 +120,8 @@ Gemma 4 26B matched all 16 intent and language labels in a small masked smoke te
 
 **Submission status.** The hosted demo and grader are active on Cloudflare Worker version `b7bd6e19-6030-4ca3-a890-e7c7962e1dde`. The [public GitHub repo](https://github.com/hemaharshini-dev/Dellivery-NDR-Rescue) contains the day-first date and picker changes for this release. Keep the hosted URL and grader routes available through 31 January. The form remains unsubmitted.
 
+**Repository eligibility.** GitHub records repository creation at 14:55 UTC on 25 December 2026. Confirm the organizer’s brief unlock time against that timestamp. The supplied brief gives the requirement without an unlock timestamp.
+
 **Sandbox limitation.** A terminal delivery outcome is still unverified, so the live rescue percentage and cost per confirmed rescue remain unavailable.
 
 ## After mandatory verification
