@@ -17,15 +17,18 @@ Poll open NDRs and start a reason-specific conversation in a WhatsApp-style web 
 
 Give operators a filterable queue, conversation history, shipment timeline, and manual takeover. The app books the re-attempt and records the TMS result. The courier performs it. Operators can share a private sandbox chat link. Automatic link distribution, live WhatsApp, payment processing, and live outbound voice are outside the deployed scope.
 
+The public demo uses a dedicated test tenant. Live Ops shows shipments from scheduled intake, and the grader uses the tenant associated with its supplied key. The guided demo and Live Ops tour let reviewers explore each workflow separately.
+
 ## Success measures
 
 | Measure | Pilot definition and target |
 | --- | --- |
-| First outreach | Elapsed time from the failed attempt to first message. Target within **30 minutes**. The demo measures posting in chat. Customer receipt is a separate production measurement. |
+| First outreach | Elapsed time from the failed attempt to the opening message posted in chat. Target within **30 minutes**. Customer receipt is a separate production measurement. |
 | RTO rate | Share of eligible shipments for pilot brands that end in RTO, using the same cohort definition as the 31% baseline. Target **below 24% in four weeks**. |
 | Re-attempt success | Share of completed re-attempts that result in confirmed delivery. Target **above 70% in four weeks**. Report accepted re-attempt bookings separately. |
 | Median resolution time | Elapsed time from failed attempt to a recorded final disposition, including any confirmed TMS write. Target **under two hours**. Pending writes and waits for operator action remain open. |
 | Rescue rate | Confirmed deliveries among unique shipments with an accepted action and a confirmed terminal delivery or return. Report unavailable until the sandbox exposes a terminal outcome. |
+| Cost per confirmed rescue | Tracked pilot spend in INR divided by confirmed deliveries in the same cohort. Report unavailable when the cohort has no confirmed deliveries. |
 
 ## Main risks and checks
 

@@ -2,6 +2,12 @@
 
 Dellivery NDR Rescue helps customers resolve failed deliveries through a multilingual web chat. It records confirmed actions in the organizer’s TMS and gives operators a live queue, shipment timeline, and human takeover. See the [walkthrough](docs/walkthrough.md) for the hosted demo and the [build plan](BUILD_PLAN.md) for verification results.
 
+## Try the hosted app
+
+- Open the [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) and select **App guide** for a short tour. Choose a scenario, send a suggested reply, then review and confirm the proposed action. **View demo result** opens **Demo Ops** beside that chat. Each organizer sandbox demo starts with its own test shipment.
+- Open [Live Ops](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) and select **Live Ops guide**. The protected queue shows shipments from scheduled sandbox intake. Use **Resolved → Apply**, then open an AWB to see the booking date, slot, and result.
+- **Demo settings** contains the simulator, outage rehearsal, and saved language preference. The demo defaults to **No saved preference** and adapts to the customer's replies.
+
 ## Organizer pilot pack
 
 - client_brief.md: what Dellivery wants and the constraints.
@@ -13,7 +19,7 @@ TMS sandbox: https://d2fx6o52qv8n2b.cloudfront.net (docs at /). Create a key wit
 
 ## Run the app and tests
 
-Use Node.js 22 and npm. Select **Simulated TMS** in the browser to run the demo locally without a sandbox key.
+Use Node.js 22 and npm. Open **Demo settings** and select **Simulated TMS** to run the demo locally without a sandbox key.
 
 ```sh
 npm ci
@@ -34,7 +40,9 @@ npx wrangler d1 migrations apply dellivery-ndr-rescue --remote
 npm run deploy
 ```
 
-The [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) defaults to **Organizer sandbox**. Each chat in that mode creates a fresh test shipment in a dedicated tenant and sends confirmed actions to that sandbox. Select **Simulated TMS** to try the flow without contacting the sandbox or to exercise an outage. The protected [live ops console](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) shows the scheduled tenant’s records.
+The hosted demo defaults to **Organizer sandbox**. The dedicated demo tenant receives confirmed demo actions. Live Ops uses the scheduled intake tenant. Each grader session uses the tenant associated with the key supplied by the evaluator.
+
+The grader and private customer chats can use Gemma through Workers AI when several intent rules match. The model receives intent labels, the failure reason, and language. The application validates dates, PINs, confirmations, and TMS writes.
 
 In live ops, open a conversation and select **Copy private chat link**. The recipient can use that link to post to the sandbox conversation. Share links only with the intended customer or evaluator. The app does not send the links automatically. Rotating the operator credential revokes previously issued customer links.
 
@@ -60,3 +68,5 @@ Set `ENABLE_EVAL=true` to expose the grader endpoints. They use the organizer's 
 A customer confirmation waits for the TMS write outcome. If retries exhaust without confirmation, the conversation shows the booking as pending. Run `npm test` to exercise the grader contract and failure recovery with simulated TMS responses.
 
 The hosted grader passed an end-to-end check on a fresh organizer sandbox tenant. The chat opened in English, switched to Hindi, and confirmed a re-attempt in Tamil. The TMS showed zero bookings before confirmation and exactly one after confirmation and replay.
+
+See [manual grader check](docs/walkthrough.md#manual-grader-check) for commands to create a matching sandbox key and AWB and test both endpoints.

@@ -2,11 +2,36 @@
 
 ## Three-minute demo
 
-1. Open the [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/), select **Reschedule a delivery**, and click **Start demo**. The default creates a fresh test shipment in the organizer sandbox.
+1. Open the [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/) and select **App guide** for the short tour. Choose **Reschedule a delivery** and click **Start demo**. The default creates a fresh test shipment in the organizer sandbox, with no saved language preference.
 2. Click **Send sample slot**. Read the proposed date and slot, then click **Confirm and send**. Use **View demo result** to show the saved date, slot, and TMS result in **Demo Ops** beside the chat. Select **Include messages** to see chat events alongside the milestones.
 3. Open **Demo settings**, select **Simulated TMS**, enable **Simulate a TMS outage**, and start a new demo. Repeat the same steps to show what a pending write looks like. The assistant reports a booking only after TMS acceptance.
 4. Start another demo, open **Open customer view**, and click **Take over** in the original tab. Send an operator reply and show it in the customer view. A customer response during takeover remains in the conversation for ops.
-5. Open [Live Ops](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) using your private operator credential. This queue contains shipments from scheduled sandbox intake. Set **Status** to **Resolved**, click **Apply**, and open the booking's AWB to see the original confirmation, failed attempts, and accepted retry. The public grader endpoints use the organizer TMS with the grader's own key.
+5. Open [Live Ops](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) and select **Live Ops guide**. Sign in with your private operator key. This queue contains shipments from scheduled sandbox intake. Set **Status** to **Resolved**, click **Apply**, and open an existing booking's AWB to see the confirmation, write attempts, and saved date and slot.
+
+## Manual grader check
+
+Run the following in PowerShell 7. It creates a tenant and a test AWB in that tenant, then checks the grader opening and language switch without confirming a shipment action.
+
+```powershell
+$tms = "https://d2fx6o52qv8n2b.cloudfront.net"
+$url = "https://dellivery-ndr-rescue.ellivery------escue.workers.dev/api/eval/conversations"
+$id = [guid]::NewGuid().ToString("N")
+$tenant = Invoke-RestMethod "$tms/v1/sandbox/tenants" -Method Post -ContentType "application/json" `
+  -Headers @{ "Idempotency-Key" = "walkthrough-tenant-$id" } `
+  -Body (@{ name = "Walkthrough $id" } | ConvertTo-Json)
+$key = $tenant.api_key ?? $tenant.key ?? $tenant.apiKey
+if (-not $key) { throw "The sandbox did not return a key." }
+$shipment = Invoke-RestMethod "$tms/v1/sandbox/ndr" -Method Post -ContentType "application/json" `
+  -Headers @{ Authorization = "Bearer $key"; "Idempotency-Key" = "walkthrough-ndr-$id" } `
+  -Body (@{ reason_code = "CUSTOMER_NOT_REACHABLE"; language = "en"; customer_name = "Grader Test" } | ConvertTo-Json)
+$chat = Invoke-RestMethod $url -Method Post -ContentType "application/json" `
+  -Body (@{ awb = $shipment.awb; tms_api_key = $key } | ConvertTo-Json)
+$chat | ConvertTo-Json -Depth 4
+Invoke-RestMethod "$url/$($chat.conversation_id)/messages" -Method Post -ContentType "application/json; charset=utf-8" `
+  -Body (@{ text = "தமிழ்" } | ConvertTo-Json) | ConvertTo-Json -Depth 4
+```
+
+Expect an English opening with a conversation ID, followed by a Tamil reply. The API key stays in the PowerShell session.
 
 ## If the ops lead asks about a wrong reschedule
 
