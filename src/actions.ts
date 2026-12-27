@@ -19,6 +19,14 @@ interface SavedAction {
   status: "pending" | "accepted" | "rejected";
 }
 
+export function readShipmentActions(db: D1Database, tenant: string, ndrId: string) {
+  return db.prepare(`SELECT action, status, created_at,
+    CASE WHEN action = 'reattempt' THEN json_extract(payload, '$.date') END AS booking_date,
+    CASE WHEN action = 'reattempt' THEN json_extract(payload, '$.slot') END AS booking_slot
+    FROM actions WHERE tenant = ? AND ndr_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 30`)
+    .bind(tenant, ndrId).all();
+}
+
 export async function confirmAction(
   db: D1Database,
   client: TmsClient,

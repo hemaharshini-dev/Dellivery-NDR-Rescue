@@ -1,3 +1,5 @@
+import { actionLabels, formatReattempt, shipmentTimeline } from "./shipment-timeline.js";
+
 const find = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 const customerOnly = query.has("chat");
@@ -11,21 +13,9 @@ const customerForm = find("customer-form");
 const operatorForm = find("operator-form");
 const takeover = find("takeover");
 const messagesView = find("messages");
-const timelineView = find("timeline");
 const feedback = find("feedback");
 const modePicker = start.elements.mode;
 const outageOption = find("outage-option");
-const labels = {
-  ndr_received: "Failed delivery recorded", agent_message: "Agent message", customer_message: "Customer message",
-  action_confirmed: "Customer confirmed the action", action_attempt: "TMS write",
-  action_pending: "TMS write pending", action_result: "TMS result",
-  ops_handoff: "Handed to ops", ops_takeover: "Operator took over",
-  operator_message: "Operator replied", reminder: "Reminder sent",
-};
-const actions = {
-  reattempt: "Re-attempt booking", address: "Address update", "payment-mode": "Prepaid conversion",
-  rto: "Return", "opt-out": "Opt-out",
-};
 const states = {
   open: "Open", pending: "Awaiting TMS confirmation", closed: "Resolved", handoff: "Waiting for ops", opted_out: "Opted out",
 };
@@ -36,6 +26,7 @@ const copy = {
   ta: { slot: (date) => `${date} மதியம் அனுப்புங்கள்.`, yes: "ஆம், சரி" },
 };
 const indiaTime = new Intl.DateTimeFormat("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+const timeline = shipmentTimeline(find("timeline"), find("timeline-messages"), (at) => indiaTime.format(new Date(at)));
 let active = null;
 let version = 0;
 let polling = false;
@@ -120,25 +111,19 @@ function renderOps(data) {
   if (sandbox) shipment.textContent = `Sandbox shipment ${data.awb}`;
   const last = data.actions.at(-1);
   const summary = find("action-summary");
+  const status = find("action-status");
   summary.dataset.outcome = last?.status ?? "idle";
   if (last) {
     const transport = sandbox ? "organizer sandbox" : "simulation";
-    summary.textContent = `${actions[last.action]} · ${last.status} in ${transport}`;
+    status.textContent = `${actionLabels[last.action]} · ${last.status} in ${transport}`;
   } else {
-    summary.textContent = sandbox ? "A booking appears here after the organizer’s sandbox accepts it."
+    status.textContent = sandbox ? "A booking appears here after the organizer’s sandbox accepts it."
       : "A booking appears here after the simulated TMS accepts it.";
   }
-  const rows = [...data.timeline].reverse().map((event) => {
-    const row = element("li");
-    row.dataset.event = event.event_type;
-    const date = new Date(event.at);
-    const time = element("time", indiaTime.format(date));
-    time.dateTime = event.at;
-    const label = labels[event.event_type] || event.event_type;
-    row.append(time, element("span", event.detail ? `${label} · ${actions[event.detail] || event.detail}` : label));
-    return row;
-  });
-  timelineView.replaceChildren(...rows);
+  const slot = find("action-slot");
+  slot.textContent = formatReattempt(last);
+  slot.hidden = !slot.textContent;
+  timeline.update([...data.timeline].reverse());
 }
 
 async function refresh() {
@@ -179,6 +164,7 @@ async function act(action) {
 
 function setActive(value) {
   version++;
+  timeline.reset();
   active = value;
   snapshot = null;
   messageKey = "";

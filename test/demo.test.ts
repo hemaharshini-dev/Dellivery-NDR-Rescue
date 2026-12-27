@@ -114,7 +114,12 @@ test("sandbox demo creates a test shipment and books it once after customer conf
   const ops = await (await request(`${path}/ops`, undefined, operatorToken)).json();
   assert.equal(ops.mode, "sandbox");
   assert.equal(ops.awb, "SANDBOX-42");
-  assert.deepEqual(ops.actions, [{ action: "reattempt", status: "accepted" }]);
+  assert.equal(ops.actions.length, 1);
+  const { created_at, ...booking } = ops.actions[0];
+  assert.ok(created_at);
+  assert.deepEqual(booking, {
+    action: "reattempt", status: "accepted", booking_date: day.date, booking_slot: "afternoon",
+  });
   sqlite.close();
 });
 

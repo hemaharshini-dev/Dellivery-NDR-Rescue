@@ -126,6 +126,10 @@
             </div>
             <button type="button" id="live-takeover" disabled>Take over</button>
           </div>
+          <div id="live-booking" class="action-summary" hidden>
+            <div id="live-booking-status"></div>
+            <div id="live-booking-slot" class="booking-slot"></div>
+          </div>
           <h3>Conversation</h3>
           <div id="live-messages" class="messages" role="log"><p class="empty">Conversation messages appear here.</p></div>
           <form id="live-reply" class="composer">
@@ -133,7 +137,10 @@
             <button type="submit" class="primary" disabled>Reply</button>
           </form>
           <div class="timeline-wrap">
-            <h3>Shipment timeline</h3>
+            <div class="timeline-heading">
+              <h3>Shipment timeline</h3>
+              <button id="live-timeline-messages" class="timeline-toggle" type="button" aria-controls="live-timeline" aria-pressed="false" hidden>Include messages</button>
+            </div>
             <ol id="live-timeline" class="timeline"><li class="empty">Shipment events appear here.</li></ol>
           </div>
         </section>

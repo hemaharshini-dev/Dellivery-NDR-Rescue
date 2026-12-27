@@ -1,4 +1,5 @@
 import { ConversationBusy, customerMessage, openConversation, sendDueReminders } from "./conversations.ts";
+import { readShipmentActions } from "./actions.ts";
 import type { D1Database } from "./db.ts";
 import { createTmsClient, storeNdr, tenantForKey } from "./intake.ts";
 import { preferredLanguage } from "./locale.ts";
@@ -96,11 +97,12 @@ async function snapshot(db: D1Database, id: string, state: DemoSession, ops: boo
   const summary = { messages, status: state.status, owner: state.owner, failWrites: Boolean(state.fail_writes),
     mode: state.sandbox_scope ? "sandbox" : "simulation" };
   if (!ops) return json(summary);
-  const { results: timeline } = await db.prepare(`SELECT event_type, at, detail FROM timeline WHERE tenant = ? AND ndr_id = ?
-    ORDER BY at, rowid LIMIT 140`).bind(state.tenant, state.ndr_id).all();
-  const { results: actions } = await db.prepare("SELECT action, status FROM actions WHERE tenant = ? AND ndr_id = ? ORDER BY created_at")
-    .bind(state.tenant, state.ndr_id).all();
-  return json({ ...summary, awb: state.awb, reason: state.reason_code, timeline, actions });
+  const [{ results: timeline }, { results: actions }] = await Promise.all([
+    db.prepare(`SELECT event_type, at, detail FROM timeline WHERE tenant = ? AND ndr_id = ?
+      ORDER BY at DESC, rowid DESC LIMIT 140`).bind(state.tenant, state.ndr_id).all(),
+    readShipmentActions(db, state.tenant, state.ndr_id),
+  ]);
+  return json({ ...summary, awb: state.awb, reason: state.reason_code, timeline: timeline.reverse(), actions: actions.reverse() });
 }
 
 export async function handleDemo(request: Request, db: D1Database, sandboxKey?: string): Promise<Response> {

@@ -3,7 +3,7 @@
 ## Three-minute demo
 
 1. Open the [hosted demo](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/). Leave **Organizer sandbox** and **Reschedule a delivery** selected, then click **Start demo**. This creates a fresh test shipment in the demo tenant.
-2. Click **Suggest a slot** and **Send**. Read the proposed date and slot back from the chat. Click **Confirm** and **Send**. Show the booking accepted by the organizer’s sandbox in the ops timeline.
+2. Click **Suggest a slot** and **Send**. Read the proposed date and slot back from the chat. Click **Confirm** and **Send**. Show the accepted booking, saved date and slot, and the TMS result in the shipment timeline. Select **Include messages** to show chat events alongside the milestones.
 3. Switch to **Simulated TMS**, enable **Simulate a TMS outage**, and start a new demo. Repeat the same steps. Show the pending status and error event in the timeline. Explain that the agent waits for TMS acceptance before telling a customer the re-attempt is booked.
 4. Start another demo, open **Open customer view**, and click **Take over** in the original tab. Send an operator reply and show it in the customer view. A customer response during takeover remains in the conversation for ops.
 5. Open [live operations](https://dellivery-ndr-rescue.ellivery------escue.workers.dev/ops) using your private operator credential. The metrics show one sandbox booking. Filter to **Resolved** and open the booking case to show its original confirmation, failed attempts, and accepted retry. Use the simulated demo for the separate customer view. The public grader endpoints use the organizer TMS with the grader's own key.

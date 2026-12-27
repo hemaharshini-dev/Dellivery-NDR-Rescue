@@ -92,9 +92,15 @@
           </div>
           <button type="button" id="takeover" class="takeover" disabled>Take over</button>
         </div>
-        <div id="action-summary" class="action-summary" data-outcome="idle">A booking appears here after the TMS accepts it.</div>
+        <div id="action-summary" class="action-summary" data-outcome="idle">
+          <div id="action-status">A booking appears here after the TMS accepts it.</div>
+          <div id="action-slot" class="booking-slot" hidden></div>
+        </div>
         <div class="timeline-wrap">
-          <h3>Shipment timeline</h3>
+          <div class="timeline-heading">
+            <h3>Shipment timeline</h3>
+            <button id="timeline-messages" class="timeline-toggle" type="button" aria-controls="timeline" aria-pressed="false" hidden>Include messages</button>
+          </div>
           <ol id="timeline" class="timeline"><li class="empty">Conversation events appear here.</li></ol>
         </div>
         <form id="operator-form" class="composer operator-composer">

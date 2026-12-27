@@ -1,4 +1,5 @@
 import type { D1Database } from "./db.ts";
+import { readShipmentActions } from "./actions.ts";
 import { brandPolicy, parseBrandPolicy } from "./brand-policy.ts";
 import { customerChatLink } from "./customer-chat.ts";
 import { tenantForKey } from "./intake.ts";
@@ -107,8 +108,7 @@ async function details(db: D1Database, tenant: string, id: string): Promise<Resp
     db.prepare("SELECT sender, text, at FROM messages WHERE conversation_id = ? ORDER BY at DESC, rowid DESC LIMIT 120").bind(id).all(),
     db.prepare(`SELECT event_type, at, detail FROM timeline
       WHERE tenant = ? AND ndr_id = ? ORDER BY at DESC, rowid DESC LIMIT 150`).bind(tenant, shipment.ndr_id).all(),
-    db.prepare(`SELECT action, status, created_at FROM actions WHERE tenant = ? AND ndr_id = ?
-      ORDER BY created_at DESC LIMIT 30`).bind(tenant, shipment.ndr_id).all(),
+    readShipmentActions(db, tenant, shipment.ndr_id),
   ]);
   return json({ shipment, messages: messages.reverse(), timeline, actions });
 }

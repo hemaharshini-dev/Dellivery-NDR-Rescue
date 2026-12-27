@@ -1,3 +1,5 @@
+import { formatReattempt, shipmentTimeline } from "./shipment-timeline.js";
+
 const find = (id) => document.getElementById(id);
 const login = find("ops-login");
 const workspace = find("ops-workspace");
@@ -13,14 +15,11 @@ const statuses = { queued: "Awaiting opening", open: "Open", pending: "Pending T
   handoff: "Waiting for ops", closed: "Resolved", opted_out: "Opted out" };
 const reasons = { FUTURE_DELIVERY_REQUESTED: "Future delivery", CUSTOMER_NOT_REACHABLE: "Customer unreachable",
   ADDRESS_ISSUE: "Address issue", COD_NOT_READY: "COD payment issue", CUSTOMER_REFUSED: "Customer refused" };
-const events = { ndr_received: "Failed delivery recorded", agent_message: "Agent message", customer_message: "Customer message",
-  action_confirmed: "Customer confirmed the action", action_attempt: "TMS write attempted", action_pending: "TMS write pending",
-  action_result: "TMS result", ops_handoff: "Handed to ops", ops_takeover: "Operator took over",
-  operator_message: "Operator replied", reminder: "Reminder sent", shipment_outcome: "Confirmed shipment outcome" };
 const senders = { agent: "Delivery assistant", customer: "Customer", operator: "Operator" };
 const dateTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 const counts = new Intl.NumberFormat("en-IN");
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+const timeline = shipmentTimeline(find("live-timeline"), find("live-timeline-messages"), timestamp);
 let credential = sessionStorage.getItem("dellivery-ops") ?? "";
 let page = 1;
 let selected = "";
@@ -145,6 +144,8 @@ function selectShipment(id) {
   selected = id;
   current = null;
   renderedThread = "";
+  timeline.reset();
+  find("live-booking").hidden = true;
   reply.reset();
   updateControls();
   find("details-title").textContent = "Shipment details";
@@ -186,16 +187,16 @@ async function details() {
     messages.scrollTop = messages.scrollHeight;
     renderedThread = thread;
   }
-  const rows = data.timeline.map((event) => {
-    const row = node("li");
-    row.dataset.event = event.event_type;
-    const date = node("time", timestamp(event.at));
-    date.dateTime = event.at;
-    const label = events[event.event_type] || event.event_type;
-    row.append(date, node("span", event.detail ? `${label} · ${event.detail}` : label));
-    return row;
-  });
-  find("live-timeline").replaceChildren(...(rows.length ? rows : [node("li", "No events recorded.", "empty")]));
+  timeline.update(data.timeline);
+  const booking = data.actions.find(({ action }) => action === "reattempt");
+  const dateSlot = formatReattempt(booking);
+  const summary = find("live-booking");
+  summary.hidden = !dateSlot;
+  if (dateSlot) {
+    summary.dataset.outcome = booking.status;
+    find("live-booking-status").textContent = `Re-attempt booking · ${booking.status}`;
+    find("live-booking-slot").textContent = dateSlot;
+  }
   updateControls();
 }
 
