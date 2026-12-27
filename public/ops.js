@@ -33,6 +33,8 @@ let renderedThread = "";
 
 function node(tag, label, className) {
   const item = document.createElement(tag);
+  if (tag === "tr") item.setAttribute("role", "row");
+  if (tag === "td") item.setAttribute("role", "cell");
   if (label) item.textContent = label;
   if (className) item.className = className;
   return item;
@@ -109,7 +111,13 @@ async function loadQueue() {
     const state = node("td");
     state.append(node("span", statuses[shipment.state] ?? shipment.state, `ops-status ${shipment.state}`));
     if (shipment.owner === "operator") state.append(node("small", "Operator", "ops-brand"));
-    row.append(idCell, reason, state, node("td", timestamp(shipment.attempted_at)));
+    const failedAt = node("td");
+    const failedLabel = node("span", "Failed attempt", "queue-mobile-label");
+    failedLabel.setAttribute("aria-hidden", "true");
+    const failedTime = node("time", timestamp(shipment.attempted_at));
+    failedTime.dateTime = shipment.attempted_at;
+    failedAt.append(failedLabel, failedTime);
+    row.append(idCell, reason, state, failedAt);
     return row;
   });
   if (!rows.length) {

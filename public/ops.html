@@ -56,12 +56,14 @@
           <fieldset id="brand-options" disabled>
             <label>Tone <select name="tone"><option value="neutral">Neutral</option><option value="warm">Warm</option><option value="formal">Formal</option></select></label>
             <div class="brand-choices" role="group" aria-label="Supported languages">
+              <span class="brand-choice-title" aria-hidden="true">Languages</span>
               <label><input type="checkbox" name="language" value="en"> English</label>
               <label><input type="checkbox" name="language" value="hi"> Hindi</label>
               <label><input type="checkbox" name="language" value="hinglish"> Hinglish</label>
               <label><input type="checkbox" name="language" value="ta"> Tamil</label>
             </div>
             <div class="brand-choices" role="group" aria-label="Allowed delivery actions">
+              <span class="brand-choice-title" aria-hidden="true">Allowed actions</span>
               <label><input type="checkbox" name="action" value="reattempt"> Reschedule</label>
               <label><input type="checkbox" name="action" value="address"> Address correction</label>
               <label><input type="checkbox" name="action" value="payment-mode"> Prepaid</label>
@@ -73,7 +75,7 @@
         </form>
       </details>
       <div class="ops-grid">
-        <section class="panel" aria-labelledby="queue-title">
+        <section class="panel queue-panel" aria-labelledby="queue-title">
           <div class="panel-header"><div class="panel-identity">
             <span class="panel-icon queue-icon" aria-hidden="true"></span>
             <h2 id="queue-title">Live NDR queue</h2>
@@ -104,9 +106,9 @@
             <button class="primary" type="submit">Apply</button>
           </form>
           <div class="ops-table-scroll">
-            <table id="ops-queue">
-              <thead><tr><th scope="col">Shipment</th><th scope="col">Reason</th><th scope="col">Status</th><th scope="col">Failed attempt</th></tr></thead>
-              <tbody><tr><td colspan="4">Loading…</td></tr></tbody>
+            <table id="ops-queue" role="table" aria-labelledby="queue-title">
+              <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Shipment</th><th role="columnheader" scope="col">Reason</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Failed attempt</th></tr></thead>
+              <tbody role="rowgroup"><tr role="row"><td role="cell" colspan="4">Loading…</td></tr></tbody>
             </table>
           </div>
           <div class="ops-pagination">

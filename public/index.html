@@ -43,7 +43,7 @@
           <option value="CUSTOMER_REFUSED">Return the parcel</option>
         </select>
       </label>
-      <label>Language
+      <label class="setup-language">Language
         <select name="language">
           <option value="en">English</option>
           <option value="hi">हिंदी</option>
@@ -84,7 +84,11 @@
         <div class="panel-header">
           <div class="panel-identity">
             <span class="panel-icon queue-icon" aria-hidden="true"></span>
-            <div><h2 id="ops-title">Ops view</h2><span id="ops-state" class="muted">No active demo</span></div>
+            <div>
+              <h2 id="ops-title">Ops view</h2>
+              <div id="ops-state" class="muted">No active demo</div>
+              <div id="demo-shipment" class="muted" hidden></div>
+            </div>
           </div>
           <button type="button" id="takeover" class="takeover" disabled>Take over</button>
         </div>

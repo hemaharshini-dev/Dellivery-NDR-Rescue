@@ -114,8 +114,10 @@ function renderChat(data) {
 
 function renderOps(data) {
   const sandbox = data.mode === "sandbox";
-  const owner = data.owner === "operator" ? "Human takeover active" : "Automation owns this chat";
-  find("ops-state").textContent = sandbox ? `${owner} · Sandbox shipment ${data.awb}` : owner;
+  find("ops-state").textContent = data.owner === "operator" ? "Human takeover active" : "Automation owns this chat";
+  const shipment = find("demo-shipment");
+  shipment.hidden = !sandbox;
+  if (sandbox) shipment.textContent = `Sandbox shipment ${data.awb}`;
   const last = data.actions.at(-1);
   const summary = find("action-summary");
   summary.dataset.outcome = last?.status ?? "idle";
