@@ -22,39 +22,46 @@
     <section class="intro hero" aria-labelledby="title">
       <div class="hero-copy">
         <h1 id="title">Failed delivery rescue</h1>
-        <p>Play the customer and follow each action from chat to shipment history.</p>
+        <p>Choose a scenario, send a suggested reply, and see the result in shipment history.</p>
       </div>
       <aside class="notice" id="demo-notice">This demo uses test shipments in the organizer’s TMS sandbox. Use sample customer details.</aside>
     </section>
     <form id="start-form" class="panel setup">
-      <h2>Demo setup</h2>
-      <label class="setup-mode">TMS mode
-        <select name="mode">
-          <option value="sandbox">Organizer sandbox</option>
-          <option value="simulation">Simulated TMS</option>
-        </select>
-      </label>
+      <h2>Try a delivery scenario</h2>
       <label class="setup-scenario">Delivery scenario
         <select name="reason" id="reason">
           <option value="FUTURE_DELIVERY_REQUESTED">Reschedule a delivery</option>
-          <option value="CUSTOMER_NOT_REACHABLE">Customer unreachable</option>
           <option value="ADDRESS_ISSUE">Correct the address</option>
           <option value="COD_NOT_READY">Switch to online payment</option>
           <option value="CUSTOMER_REFUSED">Return the parcel</option>
+          <option value="CUSTOMER_NOT_REACHABLE">Opt out of messages</option>
         </select>
       </label>
-      <label class="setup-language">Language
-        <select name="language">
-          <option value="en">English</option>
-          <option value="hi">हिंदी</option>
-          <option value="hinglish">Hinglish</option>
-          <option value="ta">தமிழ்</option>
-        </select>
-      </label>
-      <label class="check" id="outage-option" hidden><input type="checkbox" name="failWrites" disabled> Simulate a TMS outage</label>
       <button class="primary start-button" type="submit"><span id="start-label">Start demo</span> <span aria-hidden="true">→</span></button>
+      <details id="demo-settings" class="demo-settings">
+        <summary>Demo settings</summary>
+        <div class="demo-options">
+          <label>TMS mode
+            <select name="mode">
+              <option value="sandbox">Organizer sandbox</option>
+              <option value="simulation">Simulated TMS</option>
+            </select>
+          </label>
+          <label>Saved language preference
+            <select name="language">
+              <option value="">No saved preference</option>
+              <option value="en">English</option>
+              <option value="hi">हिंदी</option>
+              <option value="hinglish">Hinglish</option>
+              <option value="ta">தமிழ்</option>
+            </select>
+          </label>
+          <label class="check" id="outage-option" hidden><input type="checkbox" name="failWrites" disabled> Simulate a TMS outage</label>
+        </div>
+      </details>
     </form>
     <p id="feedback" class="feedback" role="status"></p>
+    <button id="sandbox-fallback" class="sandbox-fallback" type="button" hidden>Try with Simulated TMS</button>
     <div class="workspace">
       <section class="panel chat" aria-labelledby="chat-title">
         <div class="panel-header">
@@ -70,10 +77,13 @@
             <p><span class="demo-empty">Start a demo to open a conversation.</span><span class="live-empty">Loading your conversation…</span></p>
           </div>
         </div>
-        <div id="quick-actions" class="quick-actions" hidden>
-          <button type="button" data-sample="slot">Suggest a slot</button>
-          <button type="button" data-sample="confirm">Confirm</button>
-          <button type="button" data-sample="stop">STOP</button>
+        <div class="chat-guide" id="chat-guide" hidden>
+          <p id="chat-next"></p>
+          <div id="quick-actions" class="quick-actions" hidden>
+            <button type="button" id="guided-reply"></button>
+            <button type="button" id="demo-stop">Send STOP</button>
+          </div>
+          <a id="demo-result" class="small-link" href="#ops-panel" hidden>View result in Ops</a>
         </div>
         <form id="customer-form" class="composer">
           <input aria-label="Customer message" name="message" maxlength="2000" placeholder="Write a message" autocomplete="off" disabled required>

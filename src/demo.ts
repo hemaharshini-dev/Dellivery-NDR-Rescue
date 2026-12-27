@@ -16,6 +16,8 @@ interface DemoSession {
   ndr_id: string;
   awb: string;
   status: string;
+  language: string;
+  awaiting_confirmation: string | null;
   owner: string;
   reason_code: string;
   operator_digest: string;
@@ -40,7 +42,8 @@ function simulatedTms(failWrites: boolean): TmsClient {
 }
 
 async function demoSession(db: D1Database, id: string): Promise<DemoSession | null> {
-  return db.prepare(`SELECT c.tenant, c.ndr_id, c.status, n.awb, n.owner, n.reason_code,
+  return db.prepare(`SELECT c.tenant, c.ndr_id, c.status, c.language, json_extract(c.draft, '$.confirmation') AS awaiting_confirmation,
+    n.awb, n.owner, n.reason_code,
     d.operator_digest, d.fail_writes, d.sandbox_scope
     FROM conversations c JOIN demo_sessions d ON d.tenant = c.tenant
     JOIN ndrs n ON n.tenant = c.tenant AND n.ndr_id = c.ndr_id
@@ -65,12 +68,13 @@ async function startDemo(db: D1Database, request: Request, sandboxKey?: string):
     SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM demo_sessions WHERE created_at >= ?) < 150 RETURNING tenant`)
     .bind(tenant, await tenantForKey(token), !useSandbox && input.failWrites === true ? 1 : 0, now, sandboxScope, now.slice(0, 10)).first();
   if (!created) return json({ error: "Today’s demo limit has been reached." }, 429);
-  const language = preferredLanguage(typeof input.language === "string" ? input.language : null) ?? "en";
+  const language = input.language === "" || input.language === null
+    ? null : preferredLanguage(typeof input.language === "string" ? input.language : null) ?? "en";
   let event: NdrEvent;
   if (sandboxScope && sandboxKey) {
     const client = createTmsClient(db, sandboxScope, sandboxKey);
     try {
-      const fresh = await client.createTestNdr(input.reason, language, ref);
+      const fresh = await client.createTestNdr(input.reason, language ?? "en", ref);
       const found = typeof fresh.awb === "string" && fresh.awb ? await client.ndrForAwb(fresh.awb) : undefined;
       if (!found) return json({ error: "The sandbox shipment could not be read. Try again or select Simulated TMS." }, 503);
       event = { ...found, customer: { preferred_language: language } };
@@ -95,6 +99,7 @@ async function snapshot(db: D1Database, id: string, state: DemoSession, ops: boo
     "SELECT id, sender, text, at FROM messages WHERE conversation_id = ? ORDER BY at, rowid LIMIT 120",
   ).bind(id).all();
   const summary = { messages, status: state.status, owner: state.owner, failWrites: Boolean(state.fail_writes),
+    reason: state.reason_code, language: state.language, awaitingConfirmation: Boolean(state.awaiting_confirmation),
     mode: state.sandbox_scope ? "sandbox" : "simulation" };
   if (!ops) return json(summary);
   const [{ results: timeline }, { results: actions }] = await Promise.all([
@@ -102,7 +107,7 @@ async function snapshot(db: D1Database, id: string, state: DemoSession, ops: boo
       ORDER BY at DESC, rowid DESC LIMIT 140`).bind(state.tenant, state.ndr_id).all(),
     readShipmentActions(db, state.tenant, state.ndr_id),
   ]);
-  return json({ ...summary, awb: state.awb, reason: state.reason_code, timeline: timeline.reverse(), actions: actions.reverse() });
+  return json({ ...summary, awb: state.awb, timeline: timeline.reverse(), actions: actions.reverse() });
 }
 
 export async function handleDemo(request: Request, db: D1Database, sandboxKey?: string): Promise<Response> {

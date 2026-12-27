@@ -16,14 +16,30 @@ const messagesView = find("messages");
 const feedback = find("feedback");
 const modePicker = start.elements.mode;
 const outageOption = find("outage-option");
+const fallback = find("sandbox-fallback");
+const guide = find("chat-guide");
+const guidedReply = find("guided-reply");
+const demoStop = find("demo-stop");
 const states = {
   open: "Open", pending: "Awaiting TMS confirmation", closed: "Resolved", handoff: "Waiting for ops", opted_out: "Opted out",
 };
 const copy = {
-  en: { slot: (date) => `Please deliver on ${date} in the afternoon.`, yes: "Yes, correct" },
-  hi: { slot: (date) => `${date} को दोपहर में भेज दीजिए।`, yes: "हाँ, सही है" },
-  hinglish: { slot: (date) => `${date} ko dopahar mein bhej dijiye.`, yes: "Haan sahi hai" },
-  ta: { slot: (date) => `${date} மதியம் அனுப்புங்கள்.`, yes: "ஆம், சரி" },
+  en: {
+    slot: (date) => `Please deliver on ${date} in the afternoon.`, yes: "Yes, correct", address: "Correct address:",
+    prepaid: "Can I pay online instead of cash?", return: "I never ordered this. Cancel it.",
+  },
+  hi: {
+    slot: (date) => `${date} को दोपहर में भेज दीजिए।`, yes: "हाँ, सही है", address: "पता गलत है।",
+    prepaid: "नकद नहीं था। क्या मैं ऑनलाइन भुगतान कर सकता हूँ?", return: "अब नहीं चाहिए, वापस ले जाइए।",
+  },
+  hinglish: {
+    slot: (date) => `${date} ko dopahar mein bhej dijiye.`, yes: "Haan sahi hai", address: "Address galat hai.",
+    prepaid: "Bhaiya, UPI payment link chahiye.", return: "Nahi chahiye, parcel wapas bhej do.",
+  },
+  ta: {
+    slot: (date) => `${date} மதியம் அனுப்புங்கள்.`, yes: "ஆம், சரி", address: "முகவரி தவறு.",
+    prepaid: "பணம் செலுத்தும் இணைப்பு வேண்டும்.", return: "இந்தப் பார்சலை நான் ஆர்டர் செய்யவில்லை. திருப்பி அனுப்புங்கள்.",
+  },
 };
 const indiaTime = new Intl.DateTimeFormat("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const timeline = shipmentTimeline(find("timeline"), find("timeline-messages"), (at) => indiaTime.format(new Date(at)));
@@ -46,6 +62,7 @@ function syncModePicker() {
   const simulationSelected = modePicker.value === "simulation";
   outageOption.hidden = !simulationSelected;
   start.elements.failWrites.disabled = !simulationSelected;
+  if (simulationSelected) fallback.hidden = true;
   if (!active) showDemoMode();
 }
 
@@ -55,7 +72,11 @@ async function api(path, { body, token } = {}) {
   if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(path, { method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body), cache: "no-store" });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "The chat is temporarily unavailable.");
+  if (!response.ok) {
+    const error = new Error(data.error || "The chat is temporarily unavailable.");
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -66,6 +87,50 @@ function element(tag, text, className) {
   return node;
 }
 
+function nextDemoAction(data) {
+  const language = copy[data.language] ?? copy.en;
+  if (data.status === "pending") {
+    return { hint: "The TMS hasn’t confirmed your request yet.", label: "Retry confirmation", text: data.awaitingConfirmation ? language.yes : "" };
+  }
+  if (data.status === "closed" || data.status === "opted_out" || data.status === "handoff") {
+    const hint = { closed: "Review what happened in the shipment timeline.",
+      opted_out: "This shipment is opted out of delivery chat messages.",
+      handoff: "The conversation is waiting for an operator." }[data.status];
+    return { hint };
+  }
+  if (data.awaitingConfirmation) {
+    return { hint: "Review the details in chat before approving the request.", label: "Confirm and send", text: language.yes };
+  }
+  switch (data.reason) {
+    case "ADDRESS_ISSUE": {
+      const address = data.mode === "sandbox" ? "city: Mumbai, PIN 400021" : "city: Pune, PIN 411001";
+      return { hint: "Try a sample address or type your own test details.", label: "Send sample address",
+        text: `${language.address} House 14, Hill Road, near Post Office, ${address}` };
+    }
+    case "COD_NOT_READY":
+      return { hint: "Ask to switch from cash to online payment.", label: "Ask to pay online", text: language.prepaid };
+    case "CUSTOMER_REFUSED":
+      return { hint: "Ask the assistant to return the parcel.", label: "Ask to return parcel", text: language.return };
+    case "CUSTOMER_NOT_REACHABLE":
+      return { hint: "Send STOP to end delivery chat messages.", label: "Send STOP", text: "STOP" };
+    default:
+      return { hint: "Suggest a delivery slot or type a date and slot.", label: "Send sample slot", text: language.slot(nextSlotDate()) };
+  }
+}
+
+function updateGuide() {
+  guide.hidden = liveCustomer || !snapshot || snapshot.owner === "operator";
+  if (guide.hidden) return;
+  const next = nextDemoAction(snapshot);
+  find("chat-next").textContent = next.hint;
+  find("quick-actions").hidden = !next.text;
+  guidedReply.textContent = next.label ?? "";
+  guidedReply.disabled = busy || !next.text;
+  demoStop.hidden = next.text === "STOP";
+  demoStop.disabled = busy;
+  find("demo-result").hidden = !active?.operatorToken || snapshot.status === "open";
+}
+
 function updateControls() {
   const closed = !snapshot || ["closed", "opted_out"].includes(snapshot.status);
   startButton.disabled = busy;
@@ -73,7 +138,7 @@ function updateControls() {
   for (const item of operatorForm.elements) item.disabled = !active?.operatorToken || busy || closed || snapshot.owner !== "operator";
   takeover.disabled = !active?.operatorToken || busy || closed || snapshot.owner === "operator";
   operatorForm.elements.message.placeholder = snapshot?.owner === "operator" ? "Reply as the operator" : "Take over to reply";
-  find("quick-actions").hidden = liveCustomer || !active || closed || busy || snapshot?.owner === "operator";
+  updateGuide();
 }
 
 function renderChat(data) {
@@ -179,6 +244,7 @@ start.addEventListener("submit", (event) => {
   act(async () => {
     const form = new FormData(start);
     const reason = form.get("reason"), language = form.get("language");
+    fallback.hidden = true;
     startLabel.textContent = "Starting…";
     try {
       const result = await api("/api/demo/conversations", {
@@ -190,12 +256,21 @@ start.addEventListener("submit", (event) => {
       showDemoMode(session.mode);
       await refresh();
       if (matchMedia("(max-width: 700px)").matches) messagesView.closest(".chat").scrollIntoView();
+    } catch (error) {
+      fallback.hidden = form.get("mode") !== "sandbox" || error.status !== 503;
+      throw error;
     } finally {
       startLabel.textContent = "Start demo";
     }
   });
 });
 modePicker.addEventListener("change", syncModePicker);
+fallback.addEventListener("click", () => {
+  modePicker.value = "simulation";
+  find("demo-settings").open = true;
+  syncModePicker();
+  start.requestSubmit();
+});
 syncModePicker();
 
 for (const [form, suffix] of [[customerForm, "messages"], [operatorForm, "operator-message"]]) {
@@ -224,14 +299,16 @@ function nextSlotDate() {
   return new Date(tomorrow.getTime() + (tomorrow.getUTCDay() === 0 ? 86_400_000 : 0)).toISOString().slice(0, 10);
 }
 
-find("quick-actions").addEventListener("click", (event) => {
-  const suggestion = event.target.closest("button")?.dataset.sample;
-  const language = copy[active?.language] || copy.en;
-  if (suggestion === "slot") customerForm.elements.message.value = language.slot(nextSlotDate());
-  if (suggestion === "confirm") customerForm.elements.message.value = language.yes;
-  if (suggestion === "stop") customerForm.elements.message.value = "STOP";
-  if (suggestion) customerForm.elements.message.focus();
+function sendGuidedReply(text) {
+  if (!text || busy || customerForm.elements.message.disabled) return;
+  customerForm.elements.message.value = text;
+  customerForm.requestSubmit();
+}
+
+guidedReply.addEventListener("click", () => {
+  if (snapshot) sendGuidedReply(nextDemoAction(snapshot).text);
 });
+demoStop.addEventListener("click", () => sendGuidedReply("STOP"));
 
 try {
   const prior = customerOnly ? { id: query.get("chat"), customerToken: liveCustomer ? location.hash.slice(1) : undefined }
@@ -239,6 +316,8 @@ try {
   if (prior?.id) {
     if (!customerOnly && prior.mode) {
       modePicker.value = prior.mode;
+      start.elements.language.value = prior.language ?? "";
+      if (prior.mode === "simulation") find("demo-settings").open = true;
       syncModePicker();
     }
     setActive(prior);

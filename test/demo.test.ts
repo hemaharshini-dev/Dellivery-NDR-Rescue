@@ -16,9 +16,9 @@ function setup(sandboxKey?: string) {
       body: body && JSON.stringify(body),
     }), db, sandboxKey);
   }
-  async function start(failWrites = false) {
+  async function start(failWrites = false, language = "en") {
     const response = await request("conversations", {
-      reason: "FUTURE_DELIVERY_REQUESTED", language: "en", failWrites,
+      reason: "FUTURE_DELIVERY_REQUESTED", language, failWrites,
     });
     assert.equal(response.status, 201);
     const { id, operatorToken } = await response.json();
@@ -129,5 +129,21 @@ test("an unavailable sandbox cannot silently start a simulation", async () => {
   assert.equal(result.status, 503);
   assert.match((await result.json()).error, /select Simulated TMS/i);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM demo_sessions").get()?.count, 0);
+  sqlite.close();
+});
+
+test("guided demos can start without a saved preference and reveal confirmation only after a proposal", async () => {
+  const { sqlite, request, start } = setup();
+  const { path } = await start(false, "");
+  const opened = await (await request(path)).json();
+  assert.match(opened.messages[0].text, /Reply in English/);
+  assert.equal(opened.awaitingConfirmation, false);
+  await request(`${path}/messages`, { text: "தமிழ்" });
+  const day = bookingWindow(Date.now()).find(({ sunday }) => !sunday)!;
+  await request(`${path}/messages`, { text: `${day.date} மதியம் அனுப்புங்கள்.` });
+  const proposed = await (await request(path)).json();
+  assert.equal(proposed.language, "ta");
+  assert.equal(proposed.awaitingConfirmation, true);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM actions").get()?.count, 0);
   sqlite.close();
 });
