@@ -26,7 +26,7 @@ function setup(writeStatus?: () => number) {
       const parts = path.split("/");
       if (parts[2] === "pincodes") {
         checkedPins.push(parts[3]);
-        return Response.json({ serviceable: parts[3] === "411001" });
+        return Response.json({ serviceable: ["411001", "400021"].includes(parts[3]) });
       }
       writes.push({ action: parts.at(-1)!, payload: JSON.parse(String(init?.body)),
         key: new Headers(init?.headers).get("Idempotency-Key") });
@@ -68,6 +68,25 @@ for (const language of ["en", "hi", "hinglish", "ta"] as Language[]) {
   });
 }
 
+test("the fallback menu accepts its own option wording without writing to the TMS", async () => {
+  const { db, sqlite, client, writes, add } = setup();
+  const copy = messagesFor("en");
+  for (const [choice, expected] of [
+    ["new slot", copy.schedule],
+    ["address update", copy.addressLine],
+    ["online payment", copy.prepaid],
+    ["a return", copy.rto],
+  ]) {
+    const chat = await add("CUSTOMER_NOT_REACHABLE", "en", choice);
+    assert.ok(chat);
+    const send = (text: string) => customerMessage(db, client, undefined, tenant, chat.id, text, now);
+    assert.equal((await send("weather"))?.[0].text, copy.redirect);
+    assert.equal((await send(choice))?.[0].text, expected);
+  }
+  assert.deepEqual(writes, []);
+  sqlite.close();
+});
+
 test("rejects Sunday, dates beyond the window, and unserviceable PINs before writing", async () => {
   const { db, sqlite, client, writes, checkedPins, add } = setup();
   const booking = await add("FUTURE_DELIVERY_REQUESTED", "en");
@@ -89,6 +108,54 @@ test("rejects Sunday, dates beyond the window, and unserviceable PINs before wri
   assert.equal(writes.length, 1);
   assert.equal(writes[0].action, "address");
   assert.equal(writes[0].payload.pincode, "411001");
+  sqlite.close();
+});
+
+test("asks only for a nearby landmark after a comma-delimited address and keeps the other fields", async () => {
+  const { db, sqlite, client, writes, checkedPins, add } = setup();
+  const chat = await add("ADDRESS_ISSUE", "en");
+  assert.ok(chat);
+  const send = (text: string) => customerMessage(db, client, undefined, tenant, chat.id, text, now);
+
+  const followup = await send("H-305/A, Sample Residency, Fort, Mumbai, 400021");
+  assert.equal(followup?.[0].text, messagesFor("en").addressLandmark);
+  const vague = await send("a lake");
+  assert.equal(vague?.[0].text, messagesFor("en").addressSpecificLandmark);
+  assert.deepEqual(checkedPins, []);
+  const proposal = await send("Central Library");
+  assert.equal(proposal?.[0].text, [
+    "Please confirm:", "Address: H-305/A, Sample Residency, Fort", "Landmark: Central Library", "City: Mumbai", "PIN: 400021",
+  ].join("\n"));
+  assert.deepEqual(checkedPins, ["400021"]);
+  assert.deepEqual(writes, []);
+  await send("Yes, correct");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].action, "address");
+  assert.deepEqual(writes[0].payload, {
+    line1: "H-305/A, Sample Residency, Fort", landmark: "Central Library", city: "Mumbai", pincode: "400021",
+  });
+  sqlite.close();
+});
+
+test("hands off an address when the customer cannot provide a landmark", async () => {
+  const { db, sqlite, client, writes, checkedPins, add } = setup();
+  const chat = await add("ADDRESS_ISSUE", "en");
+  assert.ok(chat);
+  const send = (text: string) => customerMessage(db, client, undefined, tenant, chat.id, text, now);
+
+  await send("H-305/A, Sample Residency, Fort, Mumbai, 400021");
+  const vague = await send("near a lake");
+  assert.equal(vague?.[0].text, messagesFor("en").addressSpecificLandmark);
+  const reply = await send("I can't give one");
+  assert.equal(reply?.[0].text, messagesFor("en").handoff);
+  const saved = sqlite.prepare("SELECT status, draft FROM conversations WHERE id = ?").get(chat.id);
+  assert.equal(saved?.status, "handoff");
+  assert.deepEqual(JSON.parse(String(saved?.draft)).fields, {
+    line1: "H-305/A, Sample Residency, Fort", city: "Mumbai", pincode: "400021",
+  });
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM timeline WHERE event_type = 'ops_handoff'").get()?.count, 1);
+  assert.deepEqual(checkedPins, []);
+  assert.deepEqual(writes, []);
   sqlite.close();
 });
 
@@ -203,21 +270,63 @@ test("honors STOP on future NDRs for the same customer even with different phone
   sqlite.close();
 });
 
-test("model sees only intent labels even when a customer message contains personal details", async () => {
+test("Gemma gets only delivery words and app context, with likely address and contact details kept local", async () => {
   const { db, sqlite, client, writes, add } = setup();
   const conversation = await add("COD_NOT_READY", "en");
   assert.ok(conversation);
-  let observed = "";
-  const ai: ModelBinding = { async run(_model, input) { observed = JSON.stringify(input); return { response: '{"intent":"prepaid"}' }; } };
+  const observed: string[] = [];
+  const ai: ModelBinding = { async run(_model, input) { observed.push(JSON.stringify(input)); return { response: '{"intent":"prepaid"}' }; } };
   const reply = await customerMessage(db, client, ai, tenant, conversation.id,
-    "Please deliver again or send a payment link. Alex Example, 123 Pine Street, phone 9000001111.", now);
+    "Please deliver again or send a payment link. Alex Example.", now);
   assert.equal(reply?.[0].text, messagesFor("en").prepaid);
-  assert.match(observed, /prepaid/u);
-  assert.doesNotMatch(observed, /Alex|Pine|9000001111/u);
+  assert.match(observed[0], /please deliver again or send a payment link \[redacted\]/u);
+  assert.doesNotMatch(observed[0], /alex|example/iu);
+  const privateDetails = await customerMessage(db, client, ai, tenant, conversation.id,
+    "Please deliver again or send a payment link. Alex Example, 123 Pine Street, phone 9000001111.", now);
+  assert.equal(privateDetails?.[0].text, messagesFor("en").change);
+  assert.equal(observed.length, 1);
   assert.equal(writes.length, 0);
   const abuse = await customerMessage(db, client, ai, tenant, conversation.id, "Stop wasting my time, idiots", now);
   assert.equal(abuse?.[0].text, messagesFor("en").close);
   assert.equal(writes.length, 0);
+  sqlite.close();
+});
+
+test("an AI slot suggestion preserves the date and a later correction still needs confirmation", async () => {
+  const { db, sqlite, client, writes, add } = setup();
+  const chat = await add("CUSTOMER_NOT_REACHABLE", "en");
+  assert.ok(chat);
+  let calls = 0;
+  const ai: ModelBinding = { async run(_model, input) {
+    calls++;
+    assert.match(JSON.stringify(input), /after i get off work/u);
+    assert.match(JSON.stringify(input), /hasDate.{1,4}true/u);
+    return { response: '{"intent":"reattempt","slot":"evening","date":"2030-01-01","confirmed":true}' };
+  } };
+  const send = (text: string) => customerMessage(db, client, ai, tenant, chat.id, text, now);
+  assert.equal((await send("Tomorrow please"))?.[0].text, messagesFor("en").pickSlot);
+  assert.equal((await send("After I get off work"))?.[0].text, "Please confirm: 2026-12-29, evening.");
+  assert.equal((await send("Actually, morning or afternoon"))?.[0].text, messagesFor("en").pickSlot);
+  assert.equal((await send("Actually, make it morning"))?.[0].text, "Please confirm: 2026-12-29, morning.");
+  assert.equal(calls, 1);
+  assert.deepEqual(writes, []);
+  await send("Yes, correct");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].payload.date, "2026-12-29");
+  assert.equal(writes[0].payload.slot, "morning");
+  sqlite.close();
+});
+
+test("malformed inference keeps a known date and asks only for the slot", async () => {
+  const { db, sqlite, client, writes, add } = setup();
+  const chat = await add("CUSTOMER_NOT_REACHABLE", "en");
+  assert.ok(chat);
+  const ai: ModelBinding = { async run() { return { response: "unavailable" }; } };
+  const send = (text: string) => customerMessage(db, client, ai, tenant, chat.id, text, now);
+  await send("Tomorrow please");
+  assert.equal((await send("After work"))?.[0].text, messagesFor("en").pickSlot);
+  assert.equal((await send("Evening"))?.[0].text, "Please confirm: 2026-12-29, evening.");
+  assert.deepEqual(writes, []);
   sqlite.close();
 });
 

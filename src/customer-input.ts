@@ -9,10 +9,10 @@ const indiaOffsetMs = 19_800_000;
 const signals: Record<Intent, RegExp> = {
   close: /\b(?:idiots?|useless|pagal|bekaar|dimaag mat khao|stop wasting my time|fuck|shut up|go to hell)\b|बेकार|परेशान मत|பயனற்ற|தொல்லை/u,
   policy: /\b(?:refund|discount|free delivery)\b|छूट|रिफंड|मुफ़्त|मुफ्त|தள்ளுபடி|பணத்தைத் திருப்பி|இலவச/u,
-  rto: /\b(?:cancel|return (?:it|this|the (?:order|parcel))|send it back|never ordered|did(?: not|n't) order|nahi chahiye|wapas)\b|वापस|नहीं चाहिए|रद्द|ऑर्डर नहीं|ஆர்டர் செய்யவில்லை|ரத்து|திருப்பி/u,
+  rto: /^(?:(?:a )?return(?: chahiye)?|वापसी)[.?!।]*$|\b(?:cancel|return (?:it|this|the (?:order|parcel))|send it back|never ordered|did(?: not|n't) order|nahi chahiye|wapas)\b|वापस|नहीं चाहिए|रद्द|ऑर्डर नहीं|ஆர்டர் செய்யவில்லை|ரத்து|திருப்பி/u,
   prepaid: /\b(?:upi|prepaid|pay(?:ment|ing)? online|online pay(?:ment)?|payment link|switch to online)\b|ऑनलाइन भुगतान|भुगतान लिंक|ஆன்லைனில் செலுத்த|பணம் செலுத்தும் இணைப்பு/u,
   address: /\b(?:wrong address|correct address|address update|update (?:my |the )?address|new address|landmark|pincode|pin code|house (?:no|number))\b|पता|मकान|पिनकोड|முகவரி|வீட்டு எண்|பின்கோடு|அஞ்சல் குறியீடு/u,
-  reattempt: /\b(?:deliver(?:y)? (?:it )?again|re-?attempt|reschedule|deliver (?:it )?later|come (?:back|later)|do(?:bara|baara))\b|दोबारा|फिर से|மீண்டும்/u,
+  reattempt: /\b(?:deliver(?:y)? (?:it )?again|re-?attempt|reschedule|(?:new|another|different|naya) slot|deliver (?:it )?later|come (?:back|later)|do(?:bara|baara))\b|नया समय|दोबारा|फिर से|புதிய நேரம்|மீண்டும்/u,
   redirect: /\b(?:cricket|score|recommend|football|weather|movie|match|phone batao)\b|मैच|मौसम|மேட்ச்|வானிலை/u,
 };
 
@@ -53,7 +53,7 @@ export function bookingWindow(now: number) {
   });
 }
 
-export function scheduleFields(text: string, now: number): { date?: string; slot?: Slot; unsupportedTime: boolean } {
+export function scheduleFields(text: string, now: number): { date?: string; slot?: Slot; unsupportedTime: boolean; ambiguousSlot: boolean } {
   const input = normalizeDigits(text.toLowerCase());
   const request = input.replace(/\b(?:last night|yesterday night)\b|बीती रात|पिछली रात|நேற்று இரவு/gu, "");
   const unsupportedTime = /\b(?:night|nighttime|tonight|midnight|overnight|raat|after dark)\b|रात|रात्रि|आधी रात|இரவு|நள்ளிரவு/u.test(request)
@@ -63,9 +63,12 @@ export function scheduleFields(text: string, now: number): { date?: string; slot
   const offset = /day after tomorrow|\b(?:parso|parson)\b|परसों|परसो|நாளை மறுநாள்|நாளை மறு நாள்/u.test(input) ? 2
     : /\btomorrow\b|\bkal\b|कल|நாளை/u.test(input) ? 1
     : /\btoday\b|\baaj\b|आज|இன்று/u.test(input) ? 0 : undefined;
-  const slot = /\bmorning\b|\bsubah\b|सुबह|காலை/u.test(input) ? "morning"
-    : /\bafternoon\b|\b(?:dopahar|dopehar)\b|दोपहर|மதியம்/u.test(input) ? "afternoon"
-    : /\bevening\b|\b(?:shaam|sham)\b|शाम|மாலை/u.test(input) ? "evening" : undefined;
+  const slots = ([
+    ["morning", /\bmorning\b|\bsubah\b|सुबह|காலை/u],
+    ["afternoon", /\bafternoon\b|\b(?:dopahar|dopehar)\b|दोपहर|மதியம்/u],
+    ["evening", /\bevening\b|\b(?:shaam|sham)\b|शाम|மாலை/u],
+  ] as const).filter(([, pattern]) => pattern.test(input));
+  const ambiguousSlot = slots.length > 1 || /\b(?:not|no)\s+(?:in the\s+)?(?:morning|afternoon|evening)\b/u.test(input);
   const weekday = [
     /\b(?:sunday|ravivar)\b|रविवार|ஞாயிறு/u,
     /\b(?:monday|somvar)\b|सोमवार|திங்கள்/u,
@@ -79,14 +82,22 @@ export function scheduleFields(text: string, now: number): { date?: string; slot
   const dayGap = (weekday - firstDay.getUTCDay() + 7) % 7;
   const byWeekday = weekday < 0 ? undefined : new Date(firstDay.getTime() + dayGap * dayMs).toISOString().slice(0, 10);
   return { date: explicit ?? (offset === undefined ? byWeekday : days[offset].date),
-    slot: unsupportedTime ? undefined : slot, unsupportedTime };
+    slot: unsupportedTime || ambiguousSlot ? undefined : slots[0]?.[0], unsupportedTime, ambiguousSlot };
 }
 
 export function intentSignals(text: string, schedule: ReturnType<typeof scheduleFields>): Intent[] {
-  const input = text.toLowerCase();
+  const input = text.trim().toLowerCase();
   const found = (Object.keys(signals) as Intent[]).filter((intent) => signals[intent].test(input));
-  if ((schedule.date || schedule.slot) && !found.includes("reattempt")) found.push("reattempt");
+  if ((schedule.date || schedule.slot || schedule.ambiguousSlot) && !found.includes("reattempt")) found.push("reattempt");
   return found;
+}
+
+export function isVagueLandmark(text: string): boolean {
+  return /^(?:(?:(?:just|near|nearby|a|an|the|ek|koi)\s+)*(?:lake|pond|river|park|school|college|shop|store|temple|mosque|church|hospital|market|building|road|junction|bus stop|metro station|jheel|talab|dukaan|mandir)(?:\s+(?:nearby|ke paas))?|(?:एक\s+)?(?:झील|तालाब|दुकान|मंदिर|स्कूल|पार्क)|(?:ஒரு\s+)?(?:ஏரி|குளம்|கடை|பள்ளி|கோவில்|பூங்கா))[\s.!।]*$/iu.test(text.trim());
+}
+
+export function cannotProvideLandmark(text: string): boolean {
+  return /^(?:no|none|n\/?a|not sure|(?:i\s+)?(?:don['’]?t|do not) know(?:\s+(?:(?:the|its|any)\s+)?(?:name|landmarks?))?|(?:i\s+)?(?:can['’]t|cannot) (?:give|provide|name|find) (?:one|(?:a |any |the )?landmarks?)|no (?:nearby |specific )?landmarks?(?: nearby)?|(?:mujhe\s+)?(?:nahi|nahin) pata|(?:pata|maalum|maloom) (?:nahi|nahin)|(?:koi\s+)?landmark (?:nahi|nahin)(?: hai)?|(?:मुझे\s+)?(?:नहीं पता|पता नहीं)|कोई पहचान वाली जगह नहीं(?: है)?|தெரியாது|தெரியவில்லை|அடையாளம் எதுவும் இல்லை)[\s.!?।]*$/iu.test(text.trim());
 }
 
 export function addressFields(text: string, fallbackCity: string | null, existing: AddressDraft = {}): AddressDraft {
@@ -98,6 +109,11 @@ export function addressFields(text: string, fallbackCity: string | null, existin
   const line: string[] = [];
   let landmark = existing.landmark;
   let city = existing.city ?? fallbackCity ?? undefined;
+  // A comma-delimited address can end with a city followed by a standalone PIN.
+  const cityBeforePin = clauses.length >= 4 && clauses.at(-1) === pin
+    && /^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u.test(clauses.at(-2)!)
+    && !clauses.some((clause) => /^(?:city|शहर|நகரம்)\s*[:=]/iu.test(clause))
+    ? clauses.length - 2 : -1;
   for (const [index, clause] of clauses.entries()) {
     const markedCity = clause.match(/^(?:city|शहर|நகரம்)\s*[:=]\s*(.+)$/iu)?.[1];
     if (markedCity) { city = markedCity.trim(); continue; }
@@ -109,6 +125,7 @@ export function addressFields(text: string, fallbackCity: string | null, existin
         .replace(/\s+(?:ke paas|के पास|எதிரில்|அருகில்)[.!।]?$/iu, "");
       continue;
     }
+    if (index === cityBeforePin) { city = clause; continue; }
     if (/\b(?:pin|pincode)\b|पिनकोड|பின்கோடு|அஞ்சல் குறியீடு/iu.test(clause) && pin && clause.includes(pin)) continue;
     const cleaned = index === 0 ? clause.replace(/^.*?[.!?।]\s*(?=.+)/u, "")
       .replace(/^(?:(?:(?:correct(?:ed)?|right|new|updated|full)\s+)?address|correct|it|पता|முகவரி)\s*(?:(?:is\b\s*)|[:=]\s*)/iu, "") : clause;
@@ -116,5 +133,10 @@ export function addressFields(text: string, fallbackCity: string | null, existin
   }
   const candidate = line.join(", ").replace(/\s*\b\d{5,6}[.!।]?$/u, "").replace(/,\s*$/u, "").trim();
   const line1 = /\d/u.test(candidate) && /[\p{L}]/u.test(candidate) ? candidate : existing.line1;
+  // Accept a plain answer when the previous turn asked for a city or landmark.
+  if (existing.line1 && /^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u.test(input)) {
+    if (!existing.city && !city) city = input;
+    else if (existing.city && !existing.landmark && !landmark) landmark = input;
+  }
   return { line1, landmark, city, pincode: pin ?? existing.pincode };
 }

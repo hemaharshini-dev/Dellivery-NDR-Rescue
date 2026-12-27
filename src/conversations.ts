@@ -2,7 +2,8 @@ import { confirmAction } from "./actions.ts";
 import { applyBrandTone, brandLanguage, brandOpening, brandPolicy, defaultBrandPolicy } from "./brand-policy.ts";
 import type { BrandPolicy } from "./brand-policy.ts";
 import {
-  accepts, addressFields, bookingWindow, declines, detectLanguage, intentSignals, isLanguageSelection, isStop, scheduleFields,
+  accepts, addressFields, bookingWindow, cannotProvideLandmark, declines, detectLanguage, intentSignals,
+  isLanguageSelection, isStop, isVagueLandmark, scheduleFields,
 } from "./customer-input.ts";
 import type { AddressDraft } from "./customer-input.ts";
 import type { D1Database } from "./db.ts";
@@ -140,15 +141,29 @@ async function proposeAddress(client: TmsClient, row: ActiveConversation, input:
   const fields = addressFields(input, row.city, existing);
   const text = messagesFor(row.language);
   const draft: Draft = { kind: "address", fields };
+  if (existing?.line1 && existing.city && !existing.landmark && (declines(input) || cannotProvideLandmark(input))) {
+    return { text: text.handoff, draft: { kind: "address", fields: existing }, status: "handoff" };
+  }
+  if (fields.landmark && cannotProvideLandmark(fields.landmark)) {
+    delete fields.landmark;
+    return { text: text.handoff, draft, status: "handoff" };
+  }
+  const vagueLandmark = fields.landmark && isVagueLandmark(fields.landmark);
+  if (vagueLandmark) delete fields.landmark;
   if (fields.pincode && !/^\d{6}$/u.test(fields.pincode)) return { text: text.badPin, draft };
-  if (!fields.line1 || !fields.landmark || !fields.city || !fields.pincode) return { text: text.address, draft };
+  if (!fields.line1) return { text: text.addressLine, draft };
+  if (!fields.city) return { text: text.addressCity, draft };
+  if (!fields.landmark) return { text: vagueLandmark ? text.addressSpecificLandmark : text.addressLandmark, draft };
+  if (!fields.pincode) return { text: text.addressPin, draft };
   try {
     if ((await client.pincode(fields.pincode)).serviceable !== true) return { text: text.badPin, draft };
   } catch {
     return { text: text.failed, draft, status: "handoff" };
   }
   draft.confirmation = crypto.randomUUID();
-  return { text: `${text.confirm} ${fields.line1}, ${fields.landmark}, ${fields.city}, ${fields.pincode}`, draft };
+  const values = [fields.line1, fields.landmark, fields.city, fields.pincode];
+  const details = text.addressLabels.map((label, index) => `${label}: ${values[index]}`);
+  return { text: [text.confirm, ...details].join("\n"), draft };
 }
 
 async function replyTo(
@@ -167,16 +182,32 @@ async function replyTo(
   const hints = intentSignals(input, fields);
   if (hints.includes("close")) return { text: text.close, status: "closed" };
   if (hints.includes("policy")) return restricted ? unavailable : { text: text.policy, draft };
-  if (draft?.confirmation && accepts(input)) return writeConfirmed(db, client, row, draft, now);
-  if (draft && declines(input)) return { text: text.change };
+  if (draft?.confirmation && accepts(input)) {
+    if (draft.kind === "address" && draft.fields.landmark
+      && (isVagueLandmark(draft.fields.landmark) || cannotProvideLandmark(draft.fields.landmark))) {
+      return proposeAddress(client, row, input, draft.fields);
+    }
+    return writeConfirmed(db, client, row, draft, now);
+  }
+  const waitingForLandmark = draft?.kind === "address" && draft.fields.line1 && draft.fields.city && !draft.fields.landmark;
+  if (draft && declines(input) && !waitingForLandmark) return { text: text.change };
   if (draft?.kind === "address" || (row.reason_code === "ADDRESS_ISSUE" && (hints.length === 0 || hints.includes("address")))) {
     if (!policy.actions.includes("address")) return unavailable;
     return proposeAddress(client, row, input, draft?.kind === "address" ? draft.fields : undefined);
   }
   const scheduling = draft?.kind === "reattempt" || hints.includes("reattempt")
     || (row.reason_code !== "ADDRESS_ISSUE" && hints.length === 0);
-  const intent = fields.unsupportedTime && scheduling && !hints.includes("address")
-    ? "reattempt" : await interpretIntent(ai, hints, row.language, row.reason_code);
+  const scheduleDraft = draft?.kind === "reattempt" ? draft : undefined;
+  const unsupportedSchedule = fields.unsupportedTime && scheduling && !hints.includes("address");
+  const incompleteTime = hints.length === 1 && hints[0] === "reattempt" && fields.date && !fields.slot
+    && !fields.ambiguousSlot && /\b(?:work|office|shift|home|lunch|dinner)\b|काम|दफ़्तर|வேலை/u.test(input);
+  const interpretation = unsupportedSchedule || (hints.length === 1 && !incompleteTime)
+    ? undefined : await interpretIntent(ai, input, hints, {
+    language: row.language, reason: row.reason_code, stage: draft?.kind ?? "opening",
+    hasDate: Boolean(fields.date ?? scheduleDraft?.date), hasSlot: Boolean(fields.slot ?? scheduleDraft?.slot),
+  });
+  const intent = unsupportedSchedule ? "reattempt"
+    : hints.length === 1 ? hints[0] : interpretation?.intent ?? "redirect";
   if (intent === "address") return policy.actions.includes("address") ? proposeAddress(client, row, input) : unavailable;
   if (intent === "rto" || intent === "prepaid") {
     if (!policy.actions.includes(intent === "rto" ? "rto" : "payment-mode")) return unavailable;
@@ -186,18 +217,22 @@ async function replyTo(
   }
   if (intent === "reattempt" || (intent === "redirect" && draft?.kind === "reattempt" && hints.length === 0)) {
     if (!policy.actions.includes("reattempt")) return unavailable;
-    const previous = draft?.kind === "reattempt" ? draft : undefined;
-    const date = fields.date ?? previous?.date;
+    const date = fields.date ?? scheduleDraft?.date;
     if (fields.unsupportedTime) return { text: text.badSlot, draft: {
       kind: "reattempt", date: date && currentDateIsValid(date, now) ? date : undefined,
     } };
-    const slot = fields.slot ?? previous?.slot;
+    if (!fields.date && !fields.slot && !interpretation?.slot && intent === "redirect" && scheduleDraft?.confirmation) {
+      return { text: text.change, draft: { kind: "reattempt", date, slot: scheduleDraft.slot } };
+    }
+    const slot = fields.ambiguousSlot ? undefined : fields.slot ?? interpretation?.slot ?? scheduleDraft?.slot;
     if (date && !currentDateIsValid(date, now)) return { text: text.badDate, draft: { kind: "reattempt", slot } };
-    if (!date || !slot) return { text: text.schedule, draft: { kind: "reattempt", date, slot } };
+    if (!date || !slot) return { text: date ? text.pickSlot : slot ? text.pickDate : text.schedule,
+      draft: { kind: "reattempt", date, slot } };
     return { text: `${text.confirm} ${date}, ${text.slots[slot]}.`,
       draft: { kind: "reattempt", date, slot, confirmation: crypto.randomUUID() } };
   }
-  return { text: restricted ? text.change : text.redirect, draft };
+  return { text: restricted || (ai && hints.length !== 1)
+    ? text.change : text.redirect, draft: draft?.confirmation ? undefined : draft };
 }
 
 async function recordOptOut(db: D1Database, client: TmsClient, row: ActiveConversation, at: string): Promise<TurnResult> {

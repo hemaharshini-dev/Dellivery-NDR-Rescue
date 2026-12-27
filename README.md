@@ -42,7 +42,7 @@ npm run deploy
 
 The hosted demo defaults to **Organizer sandbox**. The dedicated demo tenant receives confirmed demo actions. Live Ops uses the scheduled intake tenant. Each grader session uses the tenant associated with the key supplied by the evaluator.
 
-The grader and private customer chats can use Gemma through Workers AI when several intent rules match. The model receives intent labels, the failure reason, and language. The application validates dates, PINs, confirmations, and TMS writes.
+The demo, grader, and private customer chats can use Gemma through Workers AI when intent rules miss or disagree. The model sees the conversation stage, known delivery labels, and a masked version of the current reply built from an allowlisted vocabulary. Likely contact or address details keep that turn in the app. Gemma can suggest an intent and a named slot. The app keeps previously collected details, asks for missing information, validates dates and PINs, and requires customer confirmation before writing to the TMS.
 
 In live ops, open a conversation and select **Copy private chat link**. The recipient can use that link to post to the sandbox conversation. Share links only with the intended customer or evaluator. The app does not send the links automatically. Rotating the operator credential revokes previously issued customer links.
 

@@ -29,7 +29,7 @@ export default {
       return Response.json({ status: "ok", phase: "conversations" });
     }
     if (path.startsWith("/api/demo/")) {
-      return handleDemo(request, env.DB, env.DEMO_TMS_API_KEY === env.TMS_API_KEY ? undefined : env.DEMO_TMS_API_KEY);
+      return handleDemo(request, env.DB, env.DEMO_TMS_API_KEY === env.TMS_API_KEY ? undefined : env.DEMO_TMS_API_KEY, env.AI);
     }
     if (path.startsWith("/api/customer/")) return handleCustomerChat(request, env.DB, env.TMS_API_KEY, env.OPS_TOKEN, env.AI);
     if (path.startsWith("/api/ops/")) return handleOps(request, env.DB, env.TMS_API_KEY, env.OPS_TOKEN, env.PILOT_COST_INR);

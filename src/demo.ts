@@ -2,6 +2,7 @@ import { ConversationBusy, customerMessage, openConversation, sendDueReminders }
 import { readShipmentActions } from "./actions.ts";
 import type { D1Database } from "./db.ts";
 import { createTmsClient, storeNdr, tenantForKey } from "./intake.ts";
+import type { ModelBinding } from "./inference.ts";
 import { preferredLanguage } from "./locale.ts";
 import { operatorTurn, opsJson as json } from "./operator.ts";
 import { TmsClient, TmsError } from "./tms.ts";
@@ -110,7 +111,7 @@ async function snapshot(db: D1Database, id: string, state: DemoSession, ops: boo
   return json({ ...summary, awb: state.awb, timeline: timeline.reverse(), actions: actions.reverse() });
 }
 
-export async function handleDemo(request: Request, db: D1Database, sandboxKey?: string): Promise<Response> {
+export async function handleDemo(request: Request, db: D1Database, sandboxKey?: string, model?: ModelBinding): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (path === "/api/demo/conversations" && request.method === "POST") return startDemo(db, request, sandboxKey);
   const match = /^\/api\/demo\/conversations\/([a-f0-9-]{36})(?:\/(messages|ops|takeover|operator-message))?$/u.exec(path);
@@ -133,7 +134,7 @@ export async function handleDemo(request: Request, db: D1Database, sandboxKey?: 
     const client = state.sandbox_scope && sandboxKey
       ? createTmsClient(db, state.sandbox_scope, sandboxKey) : simulatedTms(Boolean(state.fail_writes));
     try {
-      const messages = await customerMessage(db, client, undefined, state.tenant, id, text);
+      const messages = await customerMessage(db, client, model, state.tenant, id, text);
       return json({ messages });
     } catch (error) {
       if (error instanceof ConversationBusy) return json({ error: "The chat is processing a message. Try again shortly." }, 409);
