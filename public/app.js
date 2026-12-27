@@ -5,6 +5,8 @@ const liveCustomer = customerOnly && query.get("live") === "1";
 document.body.classList.toggle("customer-only", customerOnly);
 document.body.classList.toggle("live-customer", liveCustomer);
 const start = find("start-form");
+const startLabel = find("start-label");
+const startButton = start.querySelector("button[type=submit]");
 const customerForm = find("customer-form");
 const operatorForm = find("operator-form");
 const takeover = find("takeover");
@@ -75,6 +77,7 @@ function element(tag, text, className) {
 
 function updateControls() {
   const closed = !snapshot || ["closed", "opted_out"].includes(snapshot.status);
+  startButton.disabled = busy;
   for (const item of customerForm.elements) item.disabled = !active || busy || closed;
   for (const item of operatorForm.elements) item.disabled = !active?.operatorToken || busy || closed || snapshot.owner !== "operator";
   takeover.disabled = !active?.operatorToken || busy || closed || snapshot.owner === "operator";
@@ -83,13 +86,24 @@ function updateControls() {
 }
 
 function renderChat(data) {
-  find("chat-state").textContent = data.owner === "operator" && data.status !== "opted_out" ? "Operator in control" : states[data.status] || data.status;
+  const humanInControl = data.owner === "operator" && data.status !== "opted_out";
+  const status = find("chat-state");
+  status.dataset.state = humanInControl ? "operator" : data.status;
+  status.textContent = humanInControl ? "Operator in control" : states[data.status] || data.status;
   const key = data.messages.map((message) => message.id).join(",");
   if (key !== messageKey) {
     const sender = { agent: "Delivery assistant", customer: "Customer", operator: "Operator" };
     const bubbles = data.messages.map((message) => {
       const bubble = element("div", null, `message ${message.sender}`);
-      bubble.append(element("strong", sender[message.sender]), element("p", message.text));
+      const meta = element("div", "", "message-meta");
+      meta.append(element("strong", sender[message.sender]));
+      const sentAt = new Date(message.at);
+      if (Number.isFinite(sentAt.valueOf())) {
+        const time = element("time", indiaTime.format(sentAt));
+        time.dateTime = message.at;
+        meta.append(time);
+      }
+      bubble.append(meta, element("p", message.text));
       return bubble;
     });
     messagesView.replaceChildren(...bubbles);
@@ -104,6 +118,7 @@ function renderOps(data) {
   find("ops-state").textContent = sandbox ? `${owner} · Sandbox shipment ${data.awb}` : owner;
   const last = data.actions.at(-1);
   const summary = find("action-summary");
+  summary.dataset.outcome = last?.status ?? "idle";
   if (last) {
     const transport = sandbox ? "organizer sandbox" : "simulation";
     summary.textContent = `${actions[last.action]} · ${last.status} in ${transport}`;
@@ -113,6 +128,7 @@ function renderOps(data) {
   }
   const rows = [...data.timeline].reverse().map((event) => {
     const row = element("li");
+    row.dataset.event = event.event_type;
     const date = new Date(event.at);
     const time = element("time", indiaTime.format(date));
     time.dateTime = event.at;
@@ -175,14 +191,20 @@ start.addEventListener("submit", (event) => {
   act(async () => {
     const form = new FormData(start);
     const reason = form.get("reason"), language = form.get("language");
-    const result = await api("/api/demo/conversations", {
-      body: { reason, language, mode: form.get("mode"), failWrites: form.has("failWrites") },
-    });
-    const session = { ...result, language };
-    sessionStorage.setItem("dellivery-demo", JSON.stringify(session));
-    setActive(session);
-    showDemoMode(session.mode);
-    await refresh();
+    startLabel.textContent = "Starting…";
+    try {
+      const result = await api("/api/demo/conversations", {
+        body: { reason, language, mode: form.get("mode"), failWrites: form.has("failWrites") },
+      });
+      const session = { ...result, language };
+      sessionStorage.setItem("dellivery-demo", JSON.stringify(session));
+      setActive(session);
+      showDemoMode(session.mode);
+      await refresh();
+      if (matchMedia("(max-width: 700px)").matches) messagesView.closest(".chat").scrollIntoView();
+    } finally {
+      startLabel.textContent = "Start demo";
+    }
   });
 });
 modePicker.addEventListener("change", syncModePicker);

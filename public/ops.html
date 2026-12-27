@@ -14,15 +14,17 @@
   <header class="site-header">
     <div class="shell brand">
       <span class="brand-mark" aria-hidden="true">D</span>
-      <span>Dellivery <small>NDR Rescue</small></span>
-      <a class="brand-link" href="/">Demo</a>
+      <span class="brand-name">Dellivery <small>NDR Rescue</small></span>
       <span class="badge">Live sandbox</span>
+      <a class="brand-link" href="/">Demo <span aria-hidden="true">↗</span></a>
     </div>
   </header>
   <main class="shell">
-    <section class="intro">
-      <h1>Delivery operations</h1>
-      <p>Track sandbox NDRs, review shipment history, and take over customer conversations.</p>
+    <section class="intro hero hero-ops">
+      <div class="hero-copy">
+        <h1>Delivery operations</h1>
+        <p>Review failed deliveries, track shipment outcomes, and take over conversations.</p>
+      </div>
     </section>
     <form id="ops-login" class="panel ops-login" method="post">
       <label for="operator-key">Operator access key</label>
@@ -72,7 +74,10 @@
       </details>
       <div class="ops-grid">
         <section class="panel" aria-labelledby="queue-title">
-          <div class="panel-header"><h2 id="queue-title">Live NDR queue</h2></div>
+          <div class="panel-header"><div class="panel-identity">
+            <span class="panel-icon queue-icon" aria-hidden="true"></span>
+            <h2 id="queue-title">Live NDR queue</h2>
+          </div></div>
           <form class="ops-filters" id="ops-filters">
             <label>Status
               <select name="state">
@@ -112,8 +117,11 @@
         </section>
         <section class="panel ops-details" aria-labelledby="details-title">
           <div class="panel-header">
-            <div><h2 id="details-title">Shipment details</h2><span class="muted" id="detail-summary">Select a conversation from the queue</span>
-              <button id="copy-customer-link" class="awb-button" type="button" disabled>Copy private chat link</button></div>
+            <div class="panel-identity">
+              <span class="panel-icon chat-icon" aria-hidden="true"></span>
+              <div><h2 id="details-title">Shipment details</h2><span class="muted" id="detail-summary">Select a conversation from the queue</span>
+                <button id="copy-customer-link" class="awb-button copy-link" type="button" disabled>Copy private chat link</button></div>
+            </div>
             <button type="button" id="live-takeover" disabled>Take over</button>
           </div>
           <h3>Conversation</h3>

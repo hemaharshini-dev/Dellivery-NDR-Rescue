@@ -19,6 +19,7 @@ const events = { ndr_received: "Failed delivery recorded", agent_message: "Agent
   operator_message: "Operator replied", reminder: "Reminder sent", shipment_outcome: "Confirmed shipment outcome" };
 const senders = { agent: "Delivery assistant", customer: "Customer", operator: "Operator" };
 const dateTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+const counts = new Intl.NumberFormat("en-IN");
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 let credential = sessionStorage.getItem("dellivery-ops") ?? "";
 let page = 1;
@@ -71,11 +72,11 @@ async function api(path, body) {
 
 async function metrics() {
   const data = await api("metrics");
-  find("metric-contacted").textContent = data.contacted;
-  find("metric-resolved").textContent = data.resolved;
-  find("metric-pending").textContent = `${data.pending} awaiting TMS confirmation`;
-  find("metric-outreach").textContent = `${data.outreachWithin30m} of ${data.outreachMeasured} measured chats posted within 30 min`;
-  find("metric-booked").textContent = data.reattemptsBooked;
+  find("metric-contacted").textContent = counts.format(data.contacted);
+  find("metric-resolved").textContent = counts.format(data.resolved);
+  find("metric-pending").textContent = `${counts.format(data.pending)} awaiting TMS confirmation`;
+  find("metric-outreach").textContent = `${counts.format(data.outreachWithin30m)} of ${counts.format(data.outreachMeasured)} measured chats opened within 30 min`;
+  find("metric-booked").textContent = counts.format(data.reattemptsBooked);
   find("metric-median").textContent = data.medianResolutionMinutes === null ? "—" : `${data.medianResolutionMinutes} min`;
   find("metric-rescue").textContent = data.confirmedRescueRate === null ? "Unavailable" : `${data.confirmedRescueRate}%`;
   find("metric-rescue-basis").textContent = data.confirmedRescueRate === null
@@ -147,6 +148,7 @@ function selectShipment(id) {
     else row.removeAttribute("aria-selected");
   }
   details().catch(showError);
+  if (matchMedia("(max-width: 950px)").matches) find("details-title").closest(".ops-details").scrollIntoView();
 }
 
 async function details() {
@@ -161,7 +163,14 @@ async function details() {
   if (thread !== renderedThread) {
     const bubbles = data.messages.map((message) => {
       const bubble = node("div", null, `message ${message.sender}`);
-      bubble.append(node("strong", senders[message.sender] || message.sender), node("p", message.text));
+      const meta = node("div", null, "message-meta");
+      meta.append(node("strong", senders[message.sender] || message.sender));
+      if (message.at) {
+        const time = node("time", timestamp(message.at));
+        time.dateTime = message.at;
+        meta.append(time);
+      }
+      bubble.append(meta, node("p", message.text));
       return bubble;
     });
     const messages = find("live-messages");
@@ -171,6 +180,7 @@ async function details() {
   }
   const rows = data.timeline.map((event) => {
     const row = node("li");
+    row.dataset.event = event.event_type;
     const date = node("time", timestamp(event.at));
     date.dateTime = event.at;
     const label = events[event.event_type] || event.event_type;
